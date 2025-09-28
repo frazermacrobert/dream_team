@@ -1,0 +1,53 @@
+{
+  "pm": [
+    "Alex F",
+    "Rachael O'N",
+    "Sam S",
+    "Jake T"
+  ],
+  "creative": [
+    "Craig B",
+    "Pete F",
+    "Andrew K",
+    "Jonny G",
+    "Pip B",
+    "Chris H",
+    "Russ W",
+    "Miles",
+    "Emily G",
+    "Lucy C",
+    "Ste S",
+    "Charlie F"
+  ],
+  "consultant": [
+    "Frazer M",
+    "Jo S",
+    "Lucy V C",
+    "Alex S"
+  ],
+  "specialist": [
+    "Gonzalo",
+    "Rachel C",
+    "Lucy F",
+    "Al A",
+    "Hayley E",
+    "Craig B",
+    "Pete F",
+    "Andrew K",
+    "Miles",
+    "Ste S",
+    "Frazer M",
+    "Shell"
+  ],
+  "manager": [
+    "Shell",
+    "Ro M",
+    "Kay",
+    "Cass J",
+    "Nat",
+    "Simon",
+    "Mark",
+    "Emma",
+    "Carrie"
+  ]
+}

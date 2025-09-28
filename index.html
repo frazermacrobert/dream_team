@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Project Dream Team</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+  <main class="wrap">
+    <header class="topbar">
+      <h1>Project Dream Team</h1>
+      <div class="actions">
+        <button id="resetBtn" class="btn subtle">Reset</button>
+        <button id="downloadBtn" class="btn">Download JSON</button>
+        <button id="submitBtn" class="btn primary">Submit Team</button>
+      </div>
+    </header>
+
+    <section class="pitch-wrap">
+      <div class="pitch">
+        <div class="stripe"></div>
+        <div class="halfway"></div>
+        <div class="box penalty"></div>
+        <div class="circle center"></div>
+
+        <!-- Positions -->
+        <div class="pos pm" data-role="pm">
+          <div class="label">Project Manager</div>
+          <button class="slot" data-slot="pm"></button>
+        </div>
+
+        <div class="pos creative1" data-role="creative" data-sub="1">
+          <div class="label">Creative 1</div>
+          <button class="slot" data-slot="creative1"></button>
+        </div>
+
+        <div class="pos creative2" data-role="creative" data-sub="2">
+          <div class="label">Creative 2</div>
+          <button class="slot" data-slot="creative2"></button>
+        </div>
+
+        <div class="pos consultant" data-role="consultant">
+          <div class="label">Consultant</div>
+          <button class="slot" data-slot="consultant"></button>
+        </div>
+
+        <div class="pos specialist" data-role="specialist">
+          <div class="label">Specialist</div>
+          <button class="slot" data-slot="specialist"></button>
+        </div>
+      </div>
+
+      <aside class="sidebar">
+        <div class="pos manager" data-role="manager">
+          <div class="label">Supporting Function</div>
+          <button class="slot" data-slot="manager"></button>
+        </div>
+
+        <div class="legend">
+          <p><strong>How it works</strong></p>
+          <ol>
+            <li>Click + to pick a team member.</li>
+            <li>Each person can only appear once.</li>
+            <li>Click a filled circle to change your pick.</li>
+          </ol>
+        </div>
+      </aside>
+    </section>
+
+    <div id="menu" class="menu hidden" role="listbox" aria-label="options"></div>
+    <div id="toast" class="toast hidden"></div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
