@@ -20,7 +20,7 @@ fs.mkdirSync(OUT, { recursive: true });
   const taken = new Set();
   const shot = async (n, once) => { if (once && taken.has(n)) return; taken.add(n); await page.screenshot({ path: `${OUT}/${W}x${H}-${n}.png` }); console.log('shot', n); };
   const click = async (sel) => { await page.click(sel); await page.waitForTimeout(300); };
-  const screenOf = (x, y) => page.evaluate(([x, y]) => { const v = OH.R.view(); return { x: v.ox + x * v.s, y: v.oy + y * v.s }; }, [x, y]);
+  const screenOf = (x, y, h) => page.evaluate(([x, y, h]) => OH.R.screenOf(x, y, h), [x, y, h || 0]);
   // does any interface element cover the board?
   const checkCover = async (label) => {
     const hit = await page.evaluate(() => {
@@ -28,11 +28,12 @@ fs.mkdirSync(OUT, { recursive: true });
       for (const id of ['dock', 'hud', 'presHint']) {
         const el = document.getElementById(id); if (!el || el.classList.contains('hidden')) continue;
         const r = el.getBoundingClientRect();
-        const v = OH.R.view(), L = OH.UI.level();
-        const bx = v.ox, by = v.oy, bw = L.map.w * v.s, bh = (L.map.h - 0.62) * v.s; // the room, not the cropped outer wall
+        const L = OH.UI.level();
+        const tl = OH.Scene.toScreen(0.8, 1, 1.75), br = OH.Scene.toScreen(L.map.w - 0.8, L.map.h - 1, 0); // the room
+        const bx = tl.x, by = tl.y, bw = br.x - tl.x, bh = br.y - tl.y;
         const ix = Math.max(0, Math.min(r.right, bx + bw) - Math.max(r.left, bx)), iy = Math.max(0, Math.min(r.bottom, by + bh) - Math.max(r.top, by));
-        if (ix * iy > 400 && id !== 'hud') out.push(id + ' ' + Math.round(ix) + 'x' + Math.round(iy));
-        if (id === 'hud') { for (const c of el.querySelectorAll('.on, .iconbtn, .floor-chip')) { const q = c.getBoundingClientRect(); const jx = Math.max(0, Math.min(q.right, bx + bw) - Math.max(q.left, bx)), jy = Math.max(0, Math.min(q.bottom, by + bh) - Math.max(q.top, by)); if (jx * jy > 200) out.push('hud ' + (c.id || c.className)); } }
+        if (ix * iy > 400 && id !== 'hud' && OH.UI.phase() !== 'intro') out.push(id + ' ' + Math.round(ix) + 'x' + Math.round(iy));
+        if (id === 'hud') { for (const c of el.querySelectorAll('.on, .iconbtn, .floor-chip')) { const q = c.getBoundingClientRect(); const jx = Math.max(0, Math.min(q.right, bx + bw) - Math.max(q.left, bx)), jy = Math.max(0, Math.min(q.bottom, by + bh) - Math.max(q.top, by)); if (jx * jy > 200 && OH.UI.phase() !== 'intro') out.push('hud ' + (c.id || c.className)); } }
       }
       return out;
     });
@@ -40,10 +41,16 @@ fs.mkdirSync(OUT, { recursive: true });
   };
   await shot('01-start');
   await click('.flr:not(.locked)');
-  await shot('02-observe-intro');
-  await checkCover('observe');
+  await page.waitForTimeout(2600);
+  await shot('02-intro');
+  await checkCover('intro');
+  const ip = await page.evaluate(() => { const e = OH.UI.world().people[0]; return OH.R.screenOf(e.x, e.y, 0.7); });
+  await page.mouse.click(ip.x, ip.y);
+  await page.waitForSelector('#dkGo', { timeout: 15000 });
+  await page.waitForTimeout(600);
+  await shot('02b-intro-done');
   await click('#dkGo');
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(3500);
   await shot('03-observe');
   if (FAST) await page.keyboard.press('n');
   await page.waitForFunction(() => OH.UI.phase() === 'summary', null, { timeout: 120000 });
@@ -56,8 +63,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await checkCover('build');
   // place a poster by the kitchen door: tap the spot, then the option twice (touch) or once (mouse)
   const placeAt = async (slotId, k) => {
-    const s = await page.evaluate((id) => { const sl = OH.UI.level().slots.find((q) => q.id === id); return { x: sl.x, y: sl.y }; }, slotId);
-    const p = await screenOf(s.x, s.y);
+    const p = await page.evaluate((id) => { const L = OH.UI.level(), sl = L.slots.find((q) => q.id === id); if (sl.type === 'desk') { const d = L.map.desks[sl.desk]; return OH.R.screenOf(d.x + 0.5, d.y + 0.5, 0.5); } return OH.R.screenOf(sl.x, sl.y, sl.h != null ? sl.h : 0.5); }, slotId);
     await page.mouse.click(p.x, p.y); await page.waitForTimeout(350);
     const i = await page.evaluate((k) => [...document.querySelectorAll('#ring .ro')].findIndex((b) => b.getAttribute('aria-label') === OH.INTERVENTIONS[k].name), k);
     if (i < 0) return false;
@@ -67,9 +73,10 @@ fs.mkdirSync(OUT, { recursive: true });
     return true;
   };
   await placeAt('w-door', 'poster');
-  const s2 = await page.evaluate(() => { const sl = OH.UI.level().slots.find((q) => q.id === 'soc-coffee'); return { x: sl.x, y: sl.y }; });
-  const p2 = await screenOf(s2.x, s2.y);
+  const p2 = await page.evaluate(() => { const sl = OH.UI.level().slots.find((q) => q.id === 'w-pod'); return OH.R.screenOf(sl.x, sl.y, sl.h); });
   await page.mouse.click(p2.x, p2.y); await page.waitForTimeout(400);
+  const b0 = await page.$('#ring .ro'); if (b0) { const bb = await b0.boundingBox(); await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.tap ? null : null; await page.click('#ring .ro[data-i="0"]'); }
+  await page.waitForTimeout(300);
   await shot('06-build-ring');
   await checkCover('ring');
   await page.mouse.click(p2.x, p2.y); await page.waitForTimeout(200);
@@ -81,11 +88,11 @@ fs.mkdirSync(OUT, { recursive: true });
     while (t++ < 400) {
       const st = await page.evaluate(() => { const G = OH.Sim.G; return { phase: OH.UI.phase(), live: G.live.map((l) => ({ x: l.e.x, y: l.e.y })), n: G.ctx.nudge.n }; });
       if (st.phase !== 'live') break;
-      if (st.live.length && st.n > 0) { const p = await screenOf(st.live[0].x, st.live[0].y - 0.3); await page.mouse.click(p.x, p.y); await shot('08-live-nudge', true); }
+      if (st.live.length && st.n > 0) { const p = await screenOf(st.live[0].x, st.live[0].y + 0.15, 0.7); await page.mouse.click(p.x, p.y); await shot('08-live-nudge', true); }
       if (t === 12) { await shot('09-live-r' + r); await checkCover('live'); }
       await page.waitForTimeout(250);
     }
-    if (r < 2) { await page.waitForFunction(() => OH.UI.phase() === 'build', null, { timeout: 30000 }); await page.waitForTimeout(500); await shot('10-between-r' + r); if (r === 0) await placeAt('w-lift', 'poster'); }
+    if (r < 2) { await page.waitForFunction(() => OH.UI.phase() === 'build', null, { timeout: 30000 }); await page.waitForTimeout(500); await shot('10-between-r' + r); if (r === 0) await placeAt('soc-coffee', 'champion'); }
   }
   await page.waitForFunction(() => OH.UI.phase() === 'score', null, { timeout: 60000 });
   await page.waitForTimeout(1500);

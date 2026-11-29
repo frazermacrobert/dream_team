@@ -77,7 +77,7 @@
     let area = { x: 0, y: 0, w, h };
     const dock = $('dock');
     if (L && phase !== 'start' && phase !== 'pitch') {
-      const mw = L.map.w + 0.2, mh = L.map.h - 0.62;
+      const sz = OH.Scene.size(L.map), mw = sz.w, mh = sz.h;
       const dockB = compact() ? 110 : 150, dockR = compact() ? 232 : Math.min(400, w * 0.3);
       const sB = Math.min((w - 16) / mw, (h - hudH - dockB - 16) / mh);
       const sR = Math.min((w - 24 - dockR) / mw, (h - hudH - 12) / mh);
@@ -93,7 +93,6 @@
       document.body.dataset.dock = dockMode;
     }
     OH.R.resize(w, h, area);
-    if (W && W.map) { W.cam = wholeMap(W); W.camT = W.cam; }
     if ($('ring') && !$('ring').classList.contains('hidden') && P && P.ringSlot) placeRing(P.ringSlot);
   };
   function wholeMap(Wd) {
@@ -151,7 +150,7 @@
     on('hudBudget', phase === 'build' || phase === 'live' || phase === 'summary');
     on('btnSpeed', phase === 'observe' || phase === 'live');
     const R = CFG.ROUNDS;
-    const names = { observe: ['Day one', 'Just watch'], summary: ['Day one', 'What happened'], build: ['Day two', 'Build for ' + R[round].name.toLowerCase()], live: ['Day two', R[round].name], score: ['Day two', 'Results'] };
+    const names = { intro: ['Floor 4', 'Meet the team'], observe: ['Day one', 'Just watch'], summary: ['Day one', 'What happened'], build: ['Day two', 'Build for ' + R[round].name.toLowerCase()], live: ['Day two', R[round].name], score: ['Day two', 'Results'] };
     const n = names[phase];
     if (n) { $('hudPhase').textContent = n[0]; $('hudSub').textContent = n[1]; }
   }
@@ -169,14 +168,96 @@
     progress.plays++; save();
     L = OH.Sim.newLevel(Object.assign({}, OH.LEVELS[0], { seed: seedFor() }));
     day1 = null; round = 0; UI.shown = {};
-    beginObserve();
+    L.carried = (progress.habits || []).slice();
+    if (presenter || !progress.seenDay1) beginIntro(); else beginObserve(false);
+  }
+
+  // tools you can use in a round
+  function available(r) {
+    const tier = presenter ? 0 : Math.min(2, progress.stars | 0);
+    return [].concat(...CFG.UNLOCK.slice(0, Math.max(r, tier) + 1));
+  }
+  function habitBoard() {
+    const carried = new Set(L.carried || []);
+    return { x: 6.85, w: 3.75, people: L.people.map((p) => ({ name: p.first, look: p.look, on: carried.has(p.id) || (G && G.mode === 'live' && G.ctx.habit.has(p.id)) })) };
+  }
+
+  // ---------- cold open: one person, one nudge ----------
+  let intro = null;
+  function beginIntro() {
+    const pp = L.people.find((p) => p.desk.side > 0 && p.desk.x === 8) || L.people[0];
+    for (const d of L.map.desks) d.screen = d === pp.desk ? 'active' : 'off';
+    const e = { id: pp.id, P: pp, first: pp.first, look: pp.look, desk: pp.desk, x: pp.desk.sx + 0.5, y: pp.desk.sy + 0.5, mode: 'do', state: 'desk', present: true, fx: 1, fy: -1, walkPhase: 0, hitFlash: -9, path: [] };
+    W = { L, map: L.map, S: L.def, t: 560, rt: 0, mode: 'intro', people: [e], plan: [], fx: [], floats: [], glow: {}, live: [], pins: [], focus: { x: e.x, y: e.y - 0.6, k: 1 } };
+    intro = { t: 0, stage: 'sit', e };
+    setPhase('intro');
+    dock(`<div class="dk-main"><div class="dk-k">Floor 4, Product and Design</div><h3>This is ${e.first}</h3><p>Busy morning. Keep an eye on the screen.</p></div>`);
+    UI.primary = () => { if (intro.stage === 'walk') introNudge(); else if (intro.stage === 'done') $('dkGo').click(); };
+  }
+  function introFrame(dt) {
+    if (!intro) return;
+    W.rt += dt; intro.t += dt;
+    const e = intro.e;
+    if (intro.stage === 'sit' && intro.t > 1.8) {
+      intro.stage = 'walk';
+      e.desk.screen = 'unlocked';
+      W.fx.push({ type: 'unlock', x: e.desk.x + 0.5, y: e.desk.y + 0.5, t0: W.rt });
+      e.path = (OH.astar(L.map, e.desk.sx, e.desk.sy, 5, 3) || []).slice(0, 3);
+      e.mode = 'walk'; e.hint = true;
+      e.say = { text: 'Back in two.', t0: W.rt, dur: 1.6 };
+      W.live = [{ e, t0: 0, until: 1e9 }];
+      dock(`<div class="dk-main"><div class="dk-k">The moment</div><h3>${e.first} left the screen unlocked</h3><p>Anyone walking past could read it. <b>Tap ${e.first}</b> to send a nudge.</p></div>`);
+    }
+    if (e.path.length) {
+      let step = (intro.stage === 'back' ? 2.2 : 0.9) * dt;
+      while (step > 0 && e.path.length) {
+        const n = e.path[0], tx = n.x + 0.5, ty = n.y + 0.5, dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
+        if (d <= step) { e.x = tx; e.y = ty; step -= d; e.path.shift(); } else { e.x += (dx / d) * step; e.y += (dy / d) * step; if (Math.abs(dx) > 0.01) e.fx = dx > 0 ? 1 : -1; e.fy = dy > 0.05 ? 1 : dy < -0.05 ? -1 : e.fy; step = 0; }
+      }
+      e.walkPhase += dt * 9; e.mode = 'walk';
+    } else if (e.mode === 'walk') {
+      e.mode = 'do';
+      if (intro.stage === 'back') {
+        intro.stage = 'done';
+        e.x = e.desk.sx + 0.5; e.y = e.desk.sy + 0.5; e.fy = -1;
+        e.desk.screen = 'locked';
+        W.fx.push({ type: 'lock', x: e.desk.x + 0.5, y: e.desk.y + 0.5, t0: W.rt });
+        e.say = { text: 'Locked. Thanks!', t0: W.rt, dur: 2 };
+        dock(`<div class="dk-main"><div class="dk-k">That's a nudge</div><h3>The right prompt, at the right moment</h3><p>Now watch a whole day on this floor and see where it goes wrong.</p></div>
+          <div class="dk-act"><button class="btn hot" id="dkGo"><kbd>N</kbd> Watch day one</button></div>`);
+        $('dkGo').onclick = () => beginObserve(true);
+      }
+    }
+  }
+  function introNudge() {
+    if (!intro || intro.stage !== 'walk') return false;
+    const e = intro.e;
+    intro.stage = 'back';
+    W.live = []; e.hint = false; e.hitFlash = W.rt;
+    W.fx.push({ type: 'catch', x: e.x, y: e.y, t0: W.rt });
+    W.fx.push({ type: 'coin', x: e.x, y: e.y - 0.6, t0: W.rt, n: 3 });
+    e.say = { text: 'Oops! Going back.', t0: W.rt, dur: 1.6 };
+    e.path = OH.astar(L.map, Math.floor(e.x), Math.floor(e.y), e.desk.sx, e.desk.sy) || [];
+    e.mode = 'walk';
+    dock(`<div class="dk-main"><div class="dk-k">Nice</div><h3>${e.first} heads back to lock up</h3><p>Coins come from things that work.</p></div>`);
+    return true;
+  }
+  function introTap(sx, sy) {
+    if (!intro || intro.stage !== 'walk') return false;
+    const e = intro.e;
+    const p = OH.R.screenOf(e.x, e.y, 0.7);
+    if (Math.hypot(p.x - sx, p.y - sy) > Math.max(80, OH.R.view().s * 1.2)) return false;
+    return introNudge();
   }
 
   // ---------- day one ----------
-  function beginObserve() {
+  function beginObserve(fromIntro) {
+    const focus = W && W.focus ? Object.assign({}, W.focus) : null;
+    intro = null;
     G = W = OH.Sim.startDay(L, 'observe', { presenter });
     W.hold = true;
     setPhase('observe');
+    if (fromIntro) { W.focus = focus; W.hold = false; observeDock(); return; }
     const again = progress.seenDay1 && !presenter;
     dock(`<div class="dk-main">
         <div class="dk-k">Floor 4, Level 1</div>
@@ -188,6 +269,7 @@
         <button class="btn hot" id="dkGo"><kbd>N</kbd> Start the day</button>
       </div>`);
     $('dkGo').onclick = () => { W.hold = false; observeDock(); };
+    UI.shown.replay = true;
     if ($('dkSkip')) $('dkSkip').onclick = () => { OH.Sim.skip(); };
     UI.primary = () => $('dkGo') && $('dkGo').click();
   }
@@ -232,8 +314,8 @@
     P = {
       L, map: L.map, S: L.def, t: r === 0 ? 505 : OH.Sim.roundStart(r), rt: G.rt, mode: 'build', plan: L.plan, slots: L.slots,
       hot: OH.Sim.hotspots(L, day1.incidents, r), ghostPins: pinsFor(r), fx: G.fx, floats: G.floats, glow: G.glow,
-      people: r === 0 ? [] : G.people, champ: G.champ, wallStars: G.wallStars,
-      zoe: P && P.zoe ? P.zoe : { x: 10.5, y: 6.5, path: [], fx: 1, fy: 1, walkPhase: 0, moving: false },
+      people: r === 0 ? [] : G.people, champ: G.champ, wallStars: G.wallStars, traits: true, round: r,
+      zoe: P && P.zoe ? P.zoe : { x: 8.5, y: 5.5, path: [], fx: 1, fy: 1, walkPhase: 0, moving: false },
     };
     W = P;
     setPhase('build');
@@ -257,8 +339,9 @@
       <div class="dk-main" id="dkInfo">
         ${r > 0 ? `<div class="dk-res ${prev < prevDay1 ? 'good' : ''}"><b>${CFG.ROUNDS[r - 1].name}: ${prev} open</b> <span>(day one ${prevDay1})</span> <em>${ICON.coin}+${G.ctx.coins[r - 1]}</em></div>` : ''}
         <div class="dk-k">Round ${r + 1} of 3: ${R.name}</div>
-        <p>${hot.n ? `Day one, ${R.name.toLowerCase()}: <b>${hot.n} left open</b>${topDest ? `, mostly near ${destName[topDest[0]]}` : ''}.` : `Day one, ${R.name.toLowerCase()}: nothing left open.`}
-        ${first ? ' Tap a <b>+</b> spot, or a desk, to place something.' : ' Add more, or start the round.'}</p>
+        <p><b class="twist">${R.twist}</b> ${hot.n ? `Day one, ${R.name.toLowerCase()}: <b>${hot.n} left open</b>${topDest ? `, mostly near ${destName[topDest[0]]}` : ''}.` : `Day one, ${R.name.toLowerCase()}: nothing left open.`}
+        ${first ? ' Tap a <b>+</b> spot, or a desk, to place something.' : ''}</p>
+        ${newTools(r)}
       </div>
       <div class="dk-act">
         <button class="packbtn" id="dkPack" title="${I.nudges.d}"><span class="pk-i">${ICON.nudge}</span><b>+1</b><span class="pk-c">${ICON.coin}${I.nudges.cost}</span></button>
@@ -269,7 +352,14 @@
     $('dkPack').classList.toggle('poor', L.budget < I.nudges.cost);
     UI.primary = () => $('dkGo').click();
   }
+  function newTools(r) {
+    const now = available(r), before = r > 0 ? available(r - 1) : [];
+    const fresh = now.filter((k) => !before.includes(k) && k !== 'nudges');
+    if (!fresh.length || (r === 0 && !presenter && (progress.stars | 0) > 0)) return '';
+    return `<div class="dk-new"><span>New</span>${fresh.map((k) => `<em><span class="fdot" style="--fc:${FAMCOL[I[k].fam]}">${iconFor(k)}</span>${I[k].name}</em>`).join('')}</div>`;
+  }
   function infoDock(opt, slot) {
+    if (P) P.preview = opt && !opt.remove && !opt.locked ? { k: opt.k, slot: slot.id } : null;
     const box = $('dkInfo'); if (!box) return;
     if (!opt) { buildDock(); return; }
     const D = I[opt.k];
@@ -364,7 +454,9 @@
     let opts;
     if (placed) opts = [{ k: placed.k, remove: true, locked: placed.round !== round }];
     else {
-      opts = L.def.interventions.filter((k) => I[k].slot === slot.type).map((k) => ({ k }));
+      const av = available(round);
+      opts = L.def.interventions.filter((k) => I[k].slot === slot.type && av.includes(k)).map((k) => ({ k }));
+      if (!opts.length) { const b = $('dkInfo'); if (b) b.innerHTML = `<div class="dk-k">${slot.label}</div><p>Nothing to place here yet. New tools arrive each round.</p>`; return; }
       opts = opts.filter((o) => !(o.k === 'champion' && L.plan.some((p) => p.k === 'champion')));
     }
     P.ringOpts = opts;
@@ -388,8 +480,8 @@
   }
   function placeRing(slot) {
     const ring = $('ring');
-    const v = OH.R.view();
-    const cx = v.ox + slot.x * v.s, cy = v.oy + slot.y * v.s;
+    const q = OH.R.screenOf(slot.x, slot.y, slot.h != null ? slot.h : 0.5);
+    const cx = q.x, cy = q.y;
     const btns = ring.querySelectorAll('.ro');
     const n = btns.length;
     const size = compact() ? 44 : window.innerWidth >= 1600 ? 68 : 58;
@@ -404,7 +496,7 @@
       b.style.transform = `translate(${Math.cos(ang) * rad - size / 2}px, ${Math.sin(ang) * rad - size / 2 - (n === 1 ? size * 0.9 : 0)}px)`;
     });
   }
-  function closeRing() { const r = $('ring'); if (r) r.classList.add('hidden'); if (P) P.ringSlot = null; sel = null; }
+  function closeRing() { const r = $('ring'); if (r) r.classList.add('hidden'); if (P) { P.ringSlot = null; P.preview = null; } sel = null; }
   function pickOpt(i) {
     const slot = P && P.ringSlot; if (!slot) return;
     const o = P.ringOpts[i]; if (!o) return;
@@ -459,7 +551,9 @@
     const sc = OH.Sim.score(L, G.ctx, day1.incidents.length);
     setPhase('score');
     hud();
-    progress.stars = Math.max(progress.stars, sc.stars); progress.best = Math.max(progress.best, sc.pts); save();
+    progress.stars = Math.max(progress.stars, sc.stars); progress.best = Math.max(progress.best, sc.pts);
+    progress.habits = [...new Set((progress.habits || []).concat([...G.ctx.habit]))];
+    save();
     const head = sc.stars === 3 ? 'Floor 4 locks up' : sc.stars === 2 ? 'Real change' : sc.stars === 1 ? 'Passed' : 'Not yet';
     const stars = [0, 1, 2].map((k) => `<span class="st" style="animation-delay:${0.25 + k * 0.22}s">${ICON.star(k < sc.stars)}</span>`).join('');
     const bonus = OH.Sim.interest(L.budget, sc.pass);
@@ -552,20 +646,19 @@
       down = { x: ev.clientX, y: ev.clientY, t: performance.now() };
       if (phase === 'pitch' && OH.Pitch.active()) OH.Pitch.pointer(ev.clientX, true);
       // nudges fire on press, for the fastest response
-      if (phase === 'live') { const w = OH.R.toWorld(ev.clientX, ev.clientY); const r = OH.Sim.tap(w.x, w.y, radius()); if (r && r.kind !== 'none') down.used = true; }
+      if (phase === 'live' && tapLive(ev.clientX, ev.clientY)) down.used = true;
+      if (phase === 'intro' && introTap(ev.clientX, ev.clientY)) down.used = true;
     });
     cv.addEventListener('pointermove', (ev) => {
       if (phase === 'pitch' && OH.Pitch.active()) { if (down || ev.pointerType === 'mouse') OH.Pitch.pointer(ev.clientX, !!down); return; }
       UI.mouseInfo = ev.pointerType === 'mouse';
       if (ev.pointerType !== 'mouse' || !W || !W.map) return;
-      const w = OH.R.toWorld(ev.clientX, ev.clientY);
-      UI.pointer = w;
-      let best = null, bd = 0.75;
-      for (const e of W.people || []) if (e.present) { const d = Math.hypot(e.x - w.x, e.y - 0.15 - w.y); if (d < bd) { bd = d; best = e; } }
+      UI.pointer = { x: ev.clientX, y: ev.clientY };
+      const best = personAt(W.people || [], ev.clientX, ev.clientY, Math.max(30, OH.R.view().s * 0.5));
       UI.hover = best ? best.id : null;
       let pointer = false;
-      if (phase === 'live') pointer = !!OH.Sim.targetAt(w.x, w.y, radius());
-      if (phase === 'build') pointer = !!slotAt(w);
+      if (phase === 'live') pointer = !!(G && G.live.length && personAt(G.live.map((l) => l.e), ev.clientX, ev.clientY, Math.max(50, OH.R.view().s * 0.9)));
+      if (phase === 'build') pointer = !!slotAt(ev.clientX, ev.clientY);
       cv.style.cursor = pointer ? 'pointer' : 'default';
     });
     cv.addEventListener('pointerup', (ev) => {
@@ -581,17 +674,41 @@
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', (e) => { if (OH.Pitch.active()) OH.Pitch.key(e.key, false); });
   }
-  const radius = () => Math.max(1.0, 48 / OH.R.view().s);
-  function slotAt(w) {
-    let slot = null, bd = Math.max(0.7, 30 / OH.R.view().s);
-    for (const s of L.slots) { const d = dist(s.x, s.y, w.x, w.y); if (d < bd) { bd = d; slot = s; } }
+  // everything is hit-tested on screen, where it is drawn
+  function slotAt(sx, sy) {
+    const s = OH.R.view().s;
+    let slot = null, bd = Math.max(26, s * 0.5);
+    for (const q of L.slots) {
+      let p = OH.R.screenOf(q.x, q.y, q.h != null ? q.h : 0.5);
+      if (q.type === 'desk') { const d = L.map.desks[q.desk]; p = OH.R.screenOf(d.x + 0.5, d.y + 0.5, 0.5); }
+      const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < bd) { bd = d; slot = q; }
+    }
     return slot;
+  }
+  function personAt(list, sx, sy, r) {
+    let best = null, bd = r;
+    for (const e of list) {
+      if (!e.present) continue;
+      const a = OH.R.screenOf(e.x, e.y + 0.15, 0.7), b = e.desk ? OH.R.screenOf(e.desk.x + 0.5, e.desk.y + 0.5, 0.6) : a;
+      const d = Math.min(Math.hypot(a.x - sx, a.y - sy), e.live ? Math.hypot(b.x - sx, b.y - sy) : 1e9);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  function tapLive(sx, sy) {
+    if (!G || G.hold || G.paused || phase !== 'live') return false;
+    const live = G.live.map((l) => Object.assign(l.e, { live: true }));
+    const e = personAt(live, sx, sy, Math.max(50, OH.R.view().s * 0.9));
+    G.people.forEach((p) => { p.live = false; });
+    if (!e) return false;
+    const r = OH.Sim.nudgePerson(e.id);
+    return !!r;
   }
   function tap(px, py) {
     if (!W || !W.map) return;
-    const w = OH.R.toWorld(px, py);
     if (phase === 'build') {
-      const slot = slotAt(w);
+      const slot = slotAt(px, py);
       if (slot) { if (P.ringSlot && P.ringSlot.id === slot.id) { closeRing(); buildDock(); } else openRing(slot); }
       else if (P.ringSlot) { closeRing(); buildDock(); }
     }
@@ -638,6 +755,9 @@
   // ---------- per-frame ----------
   let last = 0;
   UI.frame = function (dt) {
+    if (phase === 'intro') { introFrame(dt); }
+    if (W && W.map && L) W.habitBoard = habitBoard();
+    if (W && W.focus && W.focus.k > 0 && phase !== 'intro') { W.focus.k = Math.max(0, W.focus.k - dt / 1.3); if (W.focus.k === 0) W.focus = null; }
     if (phase === 'build') { buildFrame(dt); }
     if (G && G.events) {
       for (const ev of G.events) handle(ev);
@@ -682,11 +802,9 @@
   function hoverLabelFor() {
     UI.hoverLabel = null;
     if (!UI.pointer || !P) return;
-    const w = UI.pointer;
-    for (const p of L.plan) {
-      const s = p.slot && L.slots.find((q) => q.id === p.slot);
-      if (s && dist(s.x, s.y, w.x, w.y) < 0.55) { UI.hoverLabel = { x: s.x, y: s.y, text: I[p.k].name, col: FAMCOL[I[p.k].fam] }; return; }
-    }
+    const q = slotAt(UI.pointer.x, UI.pointer.y);
+    const p = q && L.plan.find((x) => x.slot === q.id);
+    if (p) UI.hoverLabel = { x: q.x, y: q.y, h: (q.h || 0.5) + 0.5, text: I[p.k].name, col: FAMCOL[I[p.k].fam] };
   }
 
   UI.presText = () => '<b>N</b> next &nbsp; <b>Space</b> pause &nbsp; <b>1-9</b> choose &nbsp; <b>F</b> speed';

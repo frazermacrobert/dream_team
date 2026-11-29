@@ -23,8 +23,9 @@ function playDay(L, chooser, tap) {
     const sofar = r ? S.evaluate(L, plan, tap ? () => true : null, r) : null;
     const earned = sofar ? sofar.coins.reduce((a, b) => a + b, 0) : 0;
     let budget = L.def.budget + earned - spent;
+    const av = [].concat(...CFG.UNLOCK.slice(0, r + 1));
     for (const p of chooser(L, plan, budget, r, day1) || []) {
-      if (I[p.k].cost > budget || !valid(plan, p)) continue;
+      if (!p || !av.includes(p.k) || I[p.k].cost > budget || !valid(plan, p)) continue;
       plan.push(Object.assign({ round: r }, p)); budget -= I[p.k].cost; spent += I[p.k].cost;
     }
   }
@@ -41,18 +42,17 @@ const choosers = {
   spam: (L, plan, budget) => options(L).filter((p) => p.k === 'poster' || p.k === 'note' || p.k === 'screen').sort((a, b) => I[a.k].cost - I[b.k].cost),
   random: (r) => (L, plan, budget) => { const o = options(L); const out = []; for (let i = 0; i < 6; i++) out.push(o[Math.floor(r() * o.length)]); return out; },
   sensible: (L, plan, budget, r, d1) => {
-    // read day one's pins for the coming round: poster on the busiest route, a note for the worst offender
+    // read day one's pins for the coming round and use the tools that have just arrived
     const ids = d1.incidents.map((t) => t.id);
     const hot = S.hotspots(L, ids, r);
     const dests = Object.entries(hot.dests).sort((a, b) => b[1] - a[1]);
     const desks = Object.entries(hot.desks).sort((a, b) => b[1] - a[1]);
     const posterFor = { kitchen: 'w-door', lift: 'w-lift', printer: 'w-lift', meeting: 'w-meet' };
     const out = [];
-    if (r === 0) out.push({ k: 'huddle', slot: 'meet' });
+    if (r === 1) out.push({ k: 'champion', slot: 'soc-coffee' }, { k: 'screen', slot: 's-desk' });
+    if (r === 2) out.push({ k: 'huddle', slot: 'meet' }, { k: 'screen', slot: 's-meet' });
     if (dests[0]) out.push({ k: 'poster', slot: posterFor[dests[0][0]] });
-    if (r === 1) out.push({ k: 'champion', slot: dests[0] && dests[0][0] === 'kitchen' ? 'soc-coffee' : 'soc-corr' });
     for (const [pid] of desks.slice(0, 1)) out.push({ k: 'note', slot: 'desk-' + L.people[+pid].desk.i });
-    if (hot.n >= 2) out.push({ k: 'screen', slot: r === 0 ? 's-corr' : r === 1 ? 's-desk' : 's-corr' });
     return out;
   },
   family: (fam, rr) => (L, plan, budget) => { const o = options(L, BASE.interventions.filter((k) => I[k].fam === fam || k === 'nudges')); const out = []; for (let i = 0; i < 6; i++) out.push(o[Math.floor(rr() * o.length)]); return out; },

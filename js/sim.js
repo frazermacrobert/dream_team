@@ -114,12 +114,16 @@
       const A = e.A;
       const trips = [];
       const add = (dest, t, stay, extra) => trips.push(Object.assign({ dest, t: Math.round(t), stay: Math.round(stay) }, extra || {}));
-      add('kitchen', 570 + r() * 70, 8 + r() * 6);
-      if (A.printer) add('printer', 655 + r() * 25, 3);
-      add(r() < 0.55 ? 'kitchen' : 'lift', 718 + r() * 70, 35 + r() * 10, { lunch: true });
-      if (A.meeting) add('meeting', 868, 30, { rush: true });
-      else if (A.coffee > 1) add('kitchen', 895 + r() * 60, 8 + r() * 5);
-      else add(r() < 0.5 ? 'printer' : 'kitchen', 880 + r() * 70, 4 + r() * 6);
+      // morning: a fresh start, people are a little more careful
+      add('kitchen', 570 + r() * 70, 8 + r() * 6, { fresh: true });
+      if (A.printer) add('printer', 655 + r() * 25, 3, { fresh: true });
+      // lunch: pizza arrives in the kitchen and almost everyone gets up at once
+      if (r() < 0.84) add('kitchen', 742 + r() * 10, 25 + r() * 10, { lunch: true, pizza: true });
+      else add('lift', 720 + r() * 30, 35 + r() * 10, { lunch: true });
+      // afternoon: a 4pm deadline, so everyone rushes
+      if (A.meeting) add('meeting', 868, 30, { rush: true, deadline: true });
+      else if (A.coffee > 1) add('kitchen', 890 + r() * 50, 6 + r() * 5, { deadline: true });
+      else add(r() < 0.5 ? 'printer' : 'kitchen', 880 + r() * 60, 4 + r() * 5, { deadline: true });
       trips.sort((a, b) => a.t - b.t);
       trips.forEach((tr, k) => {
         tr.id = e.id * 10 + k;
@@ -154,6 +158,7 @@
     return {
       plan, habit: new Set(), influenced: new Set(), habitLocks: {}, wallLocks: 0,
       outcomes: {}, incidents: [], coins: [0, 0, 0], open: [0, 0, 0], saves: [0, 0, 0], nudgesUsed: 0,
+      head: new Set(L.carried || []),
       nudge: { n: CFG.NUDGE_MAX, max: CFG.NUDGE_MAX, next: 0, packs: 0 },
     };
   }
@@ -177,7 +182,7 @@
     const V = view(L, ctx, r);
     const chair = { x: e.desk.sx + 0.5, y: e.desk.sy + 0.5 };
     const parts = [];
-    let p = e.A.p + (tr.lunch ? FX.lunch : 0) + (tr.rush ? FX.rush : 0);
+    let p = e.A.p + (tr.lunch ? FX.lunch : 0) + (tr.rush ? FX.rush : 0) + (tr.fresh ? FX.fresh : 0) + (tr.deadline ? FX.deadline : 0);
     const baseP = p;
     const habit = ctx.habit.has(e.id);
     if (habit) p = Math.max(p, CFG.HABIT_P);
@@ -226,7 +231,7 @@
 
   function credit(L, ctx, e) {
     ctx.wallLocks++;
-    ctx.habitLocks[e.id] = (ctx.habitLocks[e.id] || 0) + 1;
+    ctx.habitLocks[e.id] = (ctx.habitLocks[e.id] || (ctx.head.has(e.id) ? 1 : 0)) + 1;
     if (!ctx.habit.has(e.id) && ctx.habitLocks[e.id] >= CFG.HABIT_LOCKS) { ctx.habit.add(e.id); return true; }
     return false;
   }
@@ -270,6 +275,27 @@
     return ctx;
   };
 
+  // Who an intervention would reach, for the preview while you choose it
+  Sim.affects = function (L, k, slotId) {
+    const sl = Sim.slotById(L, slotId) || {};
+    const all = L.people.map((p) => p.id);
+    if (k === 'screen' || k === 'wall' || k === 'huddle' || k === 'nudges') return { people: all };
+    if (k === 'note') return { people: [L.map.desks[sl.desk].owner] };
+    if (k === 'autolock') return { people: L.people.filter((p) => p.pod === sl.pod).map((p) => p.id) };
+    if (k === 'champion') {
+      const ids = new Set();
+      for (const t of L.itin) if (dist(t.spot.x + 0.5, t.spot.y + 0.5, sl.x, sl.y) <= FX.championR) ids.add(t.person);
+      return { people: [...ids], radius: FX.championR, x: sl.x, y: sl.y };
+    }
+    if (k === 'poster') {
+      const ids = new Set();
+      for (const p of L.people) if (dist(sl.x, sl.y, p.desk.sx + 0.5, p.desk.sy + 0.5) <= FX.posterDeskR) ids.add(p.id);
+      for (const t of L.itin) if (t.path.some((n) => dist(n.x + 0.5, n.y + 0.5, sl.x, sl.y) <= FX.posterRouteR)) ids.add(t.person);
+      return { people: [...ids], radius: FX.posterRouteR, x: sl.x, y: sl.y };
+    }
+    return { people: [] };
+  };
+
   // ---------------- Scoring ----------------
   Sim.score = function (L, ctx, day1) {
     const n = L.people.length;
@@ -297,7 +323,7 @@
   Sim.startDay = function (L, mode, opts) {
     opts = opts || {};
     const plan = mode === 'observe' ? [] : L.plan;
-    const ctx = newCtx(L, plan);
+    const ctx = newCtx(mode === 'observe' ? Object.assign({}, L, { carried: [] }) : L, plan);
     G = {
       L, map: L.map, S: L.def, mode, ctx, plan, t: L.def.dayStart - 3, rt: 0, speed: 1, paused: false, hold: false, over: false,
       people: [], fx: [], floats: [], events: [], pins: [], live: [], queue: L.itin.slice(),
@@ -352,7 +378,7 @@
     const l = liftFor(e);
     e.x = l.x + 0.5; e.y = l.y + 0.5; e.present = true;
     if (G.huddle) {
-      const seats = G.map.meetSeats.concat([{ x: 15, y: 3 }, { x: 18, y: 3 }]);
+      const seats = G.map.meetSeats.concat([{ x: 13, y: 2 }, { x: 13, y: 3 }]);
       const s = seats[e.id % seats.length];
       walkTo(e, pathFrom(e, s.x, s.y), () => { e.mode = 'do'; e.state = 'huddle'; e.fy = 1; });
     } else walkTo(e, pathFrom(e, e.desk.sx, e.desk.sy), () => sitDown(e));
@@ -458,7 +484,7 @@
   }
 
   function stepWalk(e, dt) {
-    let step = CFG.WALK * dt * (e.trip && e.trip.rush ? 1.3 : 1);
+    let step = CFG.WALK * dt * (e.trip && (e.trip.rush || e.trip.deadline) ? 1.3 : 1);
     while (step > 0 && e.path.length) {
       const n = e.path[0], tx = n.x + 0.5, ty = n.y + 0.5, dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
       if (d <= step) {

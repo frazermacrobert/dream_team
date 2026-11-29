@@ -12,16 +12,20 @@ It's tuned first for a laptop on a projector at 1920x1080, and also works on pho
 
 ## How it plays
 
-Level 1 is Floor 4, Product and Design: one desk pod, the kitchen and six people who should lock their screens when they leave their desks. The whole office is always on one screen, with a panel beside or below it for anything you need to read.
+Level 1 is Floor 4, Product and Design: a small office slice (kitchen nook, one desk pod, a meeting booth) seen from a tilted three-quarter view, floating against the skyline. Six people should lock their screens when they leave their desks. A panel beside or below the office holds everything you need to read, so nothing covers the board.
 
-1. **Day one: just watch.** The day runs as a time-lapse. When someone walks off with their screen open, time slows, the panel captions it and a pin drops. At the end you get a summary: how many, where, and who.
-2. **Day two, in three rounds: morning, lunch and afternoon.** Before each round you build, then you watch the round play out.
-   - **Build.** Tap a **+** spot (or a desk) and a ring of options appears. Tap an option to see what it does, and tap again to place it. Zoë walks over to set it up. The panel shows what went wrong in this part of day one, so you can plan for it.
-   - **Interventions** come in three families from the Elephant, Rider, Path model, shown by colour: Rider (blue: screen message for one round, desk note, team huddle, nudge pack), Elephant (pink: Champion's spot, recognition wall) and Path (orange: posters, auto-lock).
-   - **Coins.** You start with 60. Every save pays out: an intervention that works, a nudge that lands, a new habit. Spend coins between rounds.
-   - **Live nudges.** Tap anyone who walks off with an orange screen in the moment. You have two charges, and they refill over time.
-3. **Results.** Stars for fewer open screens than day one and for habits formed, round by round. If you pass, unspent coins earn a bonus before the reward is added. Then play a new day, or pitch to the board.
-4. **The board pitch.** A lane shooter. Answer objections ("Where's the ROI?") before they reach you, and break evidence crates (case study, data, employee quote) for upgrades. The result becomes budget for the next level. If you fail and you're nearly out of coins, a shorter and harder emergency pitch earns a little back, never as much as playing well.
+1. **Cold open (about 20 seconds).** The camera starts close on one person, who walks off with their screen open. A hand says tap. You tap, they go back and lock it, a coin pops, and the camera pulls out to the whole floor.
+2. **Day one: just watch (about 25 seconds).** A time-lapse of a normal day. When someone leaves their screen open, time slows, the panel captions it and a pin drops. The summary shows how many, where and who.
+3. **Day two, in three rounds that get harder.** Each round has a twist you see coming:
+   - Morning: a fresh start, so people are a little more careful.
+   - Lunch: pizza arrives in the kitchen and nearly everyone gets up at once.
+   - Afternoon: a 4pm deadline, so everyone rushes.
+
+   Before each round you **build**: tap a **+** spot (or a desk) and a ring of options appears. Highlighting an option lights up who it would reach. Tap again to place it. Personality icons on each desk show who you're dealing with. New tools arrive one set per round (posters, desk notes and nudge packs first; then the champion and screen messages; then the huddle, recognition wall and auto-lock). Stars from earlier plays unlock them from the start.
+
+   During the round, every save pays coins, and you can **nudge** anyone who walks off with an orange screen. You have two charges, and they refill.
+4. **Results.** Stars for fewer open screens than day one and for habits formed, round by round. If you pass, unspent coins earn a bonus. People who made it a habit appear on the habit board on the office wall, and they stay there on your next play, with a head start.
+5. **The board pitch.** A lane shooter. Answer objections before they reach you, and break evidence crates for upgrades. The result becomes budget for the next level.
 
 Replays rotate through six hand-checked days, so the pins and people move about. Presenter mode always plays the first one.
 
@@ -37,7 +41,8 @@ style.css       interface styles
 js/util.js      helpers: seeded random numbers, pathfinding, storage
 js/data.js      tuning, effect sizes, the map, people, interventions and levels
 js/sim.js       the day: itinerary, the decision model, scoring, the live day
-js/render.js    everything drawn on the canvas
+js/scene.js     the office, drawn in a tilted three-quarter view
+js/render.js    the game layer on top: pins, markers, effects, speech, plus shared drawing helpers
 js/pitch.js     the board pitch mini-game
 js/ui.js        the flow of a level, HUD, planning on foot, screens, input
 js/main.js      start-up and the game loop

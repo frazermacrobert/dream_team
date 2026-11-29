@@ -648,3 +648,17 @@ body[data-dock="right"] .trk { width: 100%; }
   .trk-r { min-width: 120px; } .trk-v b { font-size: 32px; } .trk-n { font-size: 14px; }
   .nc { width: 60px; height: 60px; } .nc svg { width: 30px; height: 30px; }
 }
+
+/* version 5: twists and new tools */
+#dock b.twist { color: #FFE14D; font-weight: 800; }
+.dk-new { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.dk-new > span { background: var(--sunset); color: #fff; font: 800 12px var(--display); letter-spacing: .1em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; }
+.dk-new em { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-weight: 800; font-size: 14px; }
+.dk-new .fdot { width: 24px; height: 24px; border-radius: 7px; }
+.dk-new .fdot svg { width: 15px; height: 15px; }
+@media (max-height: 560px) { .dk-new em { font-size: 11.5px; } .dk-new .fdot { width: 18px; height: 18px; } .dk-new .fdot svg { width: 11px; height: 11px; } }
+/* the right-hand panel on phones: text scrolls, buttons stay put */
+body[data-dock="right"] #dock { overflow: hidden; }
+body[data-dock="right"] #dock .dk-main { overflow-y: auto; min-height: 0; flex: 1 1 auto; touch-action: pan-y; }
+body[data-dock="right"] #dock .dk-act, body[data-dock="right"] #dock .trk { flex: none; }
+@media (max-height: 560px) { body[data-dock="right"] #dock .dk-res em { font-size: 16px; } }

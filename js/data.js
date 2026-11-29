@@ -5,17 +5,19 @@
   // ---------- Tuning ----------
   OH.CFG = {
     WALK: 0.5,            // tiles per game minute
-    WARP_FAST: 18,        // game minutes per real second when nothing needs watching
+    WARP_FAST: 26,        // game minutes per real second when nothing needs watching
     WARP_INCIDENT: 5,     // day one: someone walks off with their screen open
     WARP_LIVE: 2.4,       // a live nudge window is open
     WARP_SAVE: 4,         // an intervention is visibly working
-    INCIDENT_SLOW: 6,     // game minutes of slow motion per day one incident
+    INCIDENT_SLOW: 4,     // game minutes of slow motion per day one incident
     LIVE_WINDOW: 6,       // game minutes to nudge someone who walks off
     ROUNDS: [
-      { k: 'am', name: 'Morning', to: 690 },
-      { k: 'lunch', name: 'Lunch', to: 840 },
-      { k: 'pm', name: 'Afternoon', to: 1020 },
+      { k: 'am', name: 'Morning', to: 690, twist: 'A fresh start. People are a little more careful.' },
+      { k: 'lunch', name: 'Lunch', to: 840, twist: 'Pizza arrives in the kitchen at 12:30, and nearly everyone gets up at once.' },
+      { k: 'pm', name: 'Afternoon', to: 1020, twist: 'A 4pm deadline. Everyone is rushing.' },
     ],
+    // tools arrive one set per round; stars from earlier plays unlock them from the start
+    UNLOCK: [['poster', 'note', 'nudges'], ['champion', 'screen'], ['huddle', 'wall', 'autolock']],
     NUDGE_MAX: 2, NUDGE_EVERY: 120,   // live nudge charges, and game minutes to refill one
     COIN_SAVE: 4, COIN_NUDGE: 3, COIN_HABIT: 5, COIN_AUTO: 2,
     HABIT_LOCKS: 2,       // unprompted locks in a day that make it a habit
@@ -56,7 +58,7 @@
   // Effect sizes, kept here so the balance harness can see them
   OH.FX = {
     posterDesk: 0.18, posterDeskR: 2.3, posterRoute: 0.5, posterRouteR: 1.6, clutterR: 5, clutter: 0.8, screen: 0.3, note: 0.4, champion: 0.25, championR: 2.8, wallStep: 0.025, wallMax: 0.12, huddle: 0.14, huddleFade: 240, fatigue: 0.3,
-    lunch: -0.1, rush: -0.15,
+    lunch: -0.12, rush: -0.12, fresh: 0.1, deadline: -0.14,
   };
 
   OH.STATES = ['Unaware', 'Aware', 'Understands', 'Tries', 'Habit'];
@@ -68,20 +70,16 @@
   OH.MAPS = {
     l1: {
       rows: [
-        '####################',
-        '#KKCKw#.........P..#',
-        '#.....g..sss..g.mm.#',
-        '#.cTc.g..DDD..g.MM.#',
-        '#.cTc....DDD....MM.#',
-        '#.....g..sss..g.mm.#',
-        '#P...##.......##...#',
-        'L..p..........P....#',
-        '####################',
+        '#################',
+        '#KKCKg.sss.Hg.m.#',
+        '#w...g.DDD..g.Mm#',
+        '#.cTc..DDD....Mm#',
+        '#.cTcg.sss.Hg.m.#',
+        'L..p........SS.P#',
+        '#################',
       ],
-      zones: [['kitchen', 1, 1, 5, 6], ['desks', 7, 1, 13, 6], ['meeting', 15, 1, 18, 6], ['hub', 0, 7, 19, 7]],
+      zones: [['kitchen', 1, 1, 4, 4], ['desks', 6, 1, 11, 4], ['meeting', 13, 1, 15, 4], ['hub', 0, 5, 16, 5]],
       fallbackZone: 'corridor',
-      windowsTop: true,
-      labels: [['KITCHEN', 2.2, 5.62], ['MEETING', 15.15, 1.0]],
     },
   };
 
@@ -129,7 +127,7 @@
     {
       id: 'l1', num: 1, floor: '4', title: 'Product and Design', problem: 'Unlocked screens',
       behaviour: 'Lock your screen when you leave your desk',
-      map: 'l1', seed: 4146, staffSeed: 77, seeds: [4146, 4205, 4171, 4337, 4177, 4381],
+      map: 'l1', seed: 4546, staffSeed: 77, seeds: [4546, 4408, 4103, 4594, 4381, 4236],
       palette: { accent: '#FF4F8B', accent2: '#FF9A3C', rug: '#FFB4C9', carpet: '#D5DCF6' },
       budget: 60,
       dayStart: 525, dayEnd: 1020,
@@ -137,25 +135,26 @@
       people: ['steady', 'connector', 'curious', 'newbie', 'focused', 'stretched'],
       interventions: ['poster', 'screen', 'note', 'autolock', 'champion', 'wall', 'huddle', 'nudges'],
       dests: {
-        kitchen: { x: 5.5, y: 4.5, label: 'Kitchen' },
-        lift: { x: 0.7, y: 7.5, label: 'Lifts' },
-        printer: { x: 3.5, y: 6.6, label: 'Printer' },
-        meeting: { x: 14.5, y: 4.5, label: 'Meeting room' },
+        kitchen: { x: 4.5, y: 3.5, label: 'Kitchen' },
+        lift: { x: 0.6, y: 5.5, label: 'Lifts' },
+        printer: { x: 3.5, y: 5.3, label: 'Printer' },
+        meeting: { x: 12.5, y: 3.5, label: 'Meeting room' },
       },
+      // h: how high the spot sits on screen, so taps land on what you see
       slots: [
-        { id: 'w-door', type: 'wall', x: 7.5, y: 4.6, label: 'Kitchen door' },
-        { id: 'w-pod', type: 'wall', x: 12.5, y: 4.0, label: 'Pod end' },
-        { id: 'w-gap', type: 'wall', x: 10.5, y: 6.5, label: 'Corridor' },
-        { id: 'w-lift', type: 'wall', x: 1.6, y: 7.4, label: 'By the lifts' },
-        { id: 'w-kitchen', type: 'wall', x: 3.5, y: 5.5, label: 'Kitchen' },
-        { id: 'w-meet', type: 'wall', x: 15.4, y: 4.5, label: 'Meeting room' },
-        { id: 's-corr', type: 'screen', x: 6.0, y: 6.4, label: 'Corridor screen' },
-        { id: 's-desk', type: 'screen', x: 15.0, y: 6.4, label: 'Office screen' },
-        { id: 'pod-A', type: 'pod', x: 12.5, y: 2.4, pod: 'A', label: 'Window pod' },
-        { id: 'pod-B', type: 'pod', x: 12.5, y: 5.6, pod: 'B', label: 'Aisle pod' },
-        { id: 'soc-coffee', type: 'social', x: 3.5, y: 2.4, label: 'Coffee machine' },
-        { id: 'soc-corr', type: 'social', x: 8.5, y: 7.5, label: 'Corridor' },
-        { id: 'meet', type: 'meeting', x: 15.5, y: 1.5, label: 'Meeting room' },
+        { id: 'w-door', type: 'wall', x: 6.5, y: 3.5, h: 0.6, label: 'Kitchen door' },
+        { id: 'w-pod', type: 'wall', x: 10.5, y: 2.6, h: 0.6, label: 'Pod end' },
+        { id: 'w-gap', type: 'wall', x: 10.6, y: 5.6, h: 0.6, label: 'Corridor' },
+        { id: 'w-lift', type: 'wall', x: 1.6, y: 5.5, h: 0.6, label: 'By the lifts' },
+        { id: 'w-kitchen', type: 'wall', x: 4.5, y: 2.5, h: 0.6, label: 'Kitchen' },
+        { id: 'w-meet', type: 'wall', x: 13.5, y: 4.4, h: 0.6, label: 'Meeting room' },
+        { id: 's-desk', type: 'screen', x: 6.5, y: 1.0, h: 1.15, label: 'Office screen', wall: true },
+        { id: 's-meet', type: 'screen', x: 14.5, y: 1.0, h: 1.15, label: 'Meeting room screen', wall: true },
+        { id: 'pod-A', type: 'pod', x: 10.5, y: 1.5, h: 0.3, pod: 'A', label: 'Window pod' },
+        { id: 'pod-B', type: 'pod', x: 10.5, y: 4.4, h: 0.3, pod: 'B', label: 'Aisle pod' },
+        { id: 'soc-coffee', type: 'social', x: 3.5, y: 2.4, h: 0.6, label: 'Coffee machine' },
+        { id: 'soc-corr', type: 'social', x: 6.5, y: 5.5, h: 0.6, label: 'Corridor' },
+        { id: 'meet', type: 'meeting', x: 13.5, y: 1.6, h: 0.6, label: 'Meeting room' },
       ],
     },
   ];
