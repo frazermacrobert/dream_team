@@ -501,7 +501,7 @@
     }
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
     if (!top) return '';
-    return `Your ${I[top[0]].name.toLowerCase()} did the most work: ${top[1]} saves.`;
+    return `Your ${I[top[0]].name.toLowerCase()} did the most work: ${top[1]} save${top[1] === 1 ? '' : 's'}.`;
   }
 
   // ---------- board pitch ----------

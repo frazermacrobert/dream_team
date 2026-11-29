@@ -1,35 +1,32 @@
 # Office Hours
 
-A browser game about internal communications, employee experience and behaviour change.
+A browser game about behaviour change at work, made for a pitch about bringing games-studio thinking to employee experience.
 
-You run employee experience for the Meridian, a 14-floor office tower. You can't tell anyone what to do. You catch people at the moment that matters, and build up a set of upgrades drawn from a real behaviour change model until the right thing becomes a habit.
+You can't make anyone do anything. You can watch how a day really goes, change the office around people, and see whether it works.
 
 ## Play it
 
-Open `index.html` in any modern browser. There is no build step, no install and no sign-in. It works by double-clicking the file, or from any static host such as GitHub Pages.
+Open `index.html` in any modern browser. There's no build step, no install and no sign-in. It works by double-clicking the file, or from any static host.
 
-It is tuned first for a laptop on a projector, and also works on landscape phones. Touch and mouse both work.
-
-**Keys (desktop):** `1` to `5` pick a tool, `Space` pauses, `Esc` cancels, `F` changes speed.
+It's tuned first for a laptop on a projector at 1920x1080, and also works on phones in landscape. Touch and mouse both work.
 
 ## How it plays
 
-This build is a playable slice of Floor 4, designed for a presentation.
+Level 1 is Floor 4, Product and Design: one desk pod, the kitchen and six people who should lock their screens when they leave their desks.
 
-1. **Meet Sam.** One person, one desk. Sam walks off with their screen unlocked, you tap them, they go back and lock it. That's the whole game in 20 seconds.
-2. **Sam's pod.** Five more people. Every catch knocks their **resistance** down. At zero, they've made it a habit and lock up by themselves for good.
-3. **Your first upgrade.** Fill the bar and pick one of three cards, one from each family of the Elephant, Rider, Path behaviour model:
-   - **Direct the Rider:** clear, timely information (Longer warning, Ripple nudge, Morning briefing, Phish radar).
-   - **Motivate the Elephant:** feelings and belonging (Cyber Champion, Shout-outs, Hot streak, Good peer pressure).
-   - **Shape the Path:** make the right thing easy (Desk poster, Auto-lock, Call filter, Meeting-free mornings).
-4. **The whole floor.** Sixteen people, 09:30 to 17:30. Get 11 to Habit. Threats arrive through the day: phishing waves, time-wasting sales calls, strangers looking for an unlocked screen, and at 15:00 the boss, Gavin, who has never locked a screen in his life.
-5. **The end of the day.** Your result, your build, the standout moment, one thing to try next, and a concept for real-world quests.
+1. **Day one: watch.** The day runs fast. When someone walks off with their screen open, time slows, the camera cuts to them, a caption says what happened and a pin drops. At the end, the camera pulls back over the pins and summarises where and when it went wrong.
+2. **Plan on foot.** Walk Zoë round the office with the arrow keys or WASD, or tap where to go. Stand on a **+** spot to place an intervention. Each one belongs to a family from the Elephant, Rider, Path model:
+   - **Direct the Rider** (blue): clear, timely information. Screen message (pick morning, before lunch or afternoon), desk note, morning huddle, nudge pack.
+   - **Motivate the Elephant** (pink): Champion's spot (Jordan wins people round and gives you a Champion nudge that builds habits), recognition wall.
+   - **Shape the Path** (orange): posters (they crowd each other out), auto-lock for one pod (no incidents there, but nobody learns the habit).
+   You have a budget and two minutes. Every extra poster, note or screen weakens the others a little, so scattering them everywhere doesn't work.
+3. **Day two: watch and act.** The same day replays with your plan live. Each intervention visibly fires when it works. A tally compares open screens with day one. If someone still walks off with an orange screen, tap them in the moment to use one of your scarce live nudges.
+4. **Score.** Incidents prevented and habits formed, against stars. If you pass, unspent budget earns interest before the reward is added. Then either **adjust the plan** for another day (habits stick, information fades) or **pitch to the board**.
+5. **The board pitch.** A lane shooter. Answer objections ("Where's the ROI?") before they reach you, and break evidence crates (case study, data, employee quote) for upgrades. The result becomes budget for the next level. If you run out of budget, a shorter and harder emergency pitch earns a little back, never as much as playing well.
 
-Two stars for reaching 11, three for converting Gavin too. Security falling to zero ends the day early.
+Floors 14, 9 and G appear in the tower as coming soon. Level 2 (reception and tailgating) is next.
 
-**Presenter mode** (tick it on the start screen) plays the same run every time. `N` skips to the next moment, `Space` pauses, `1` `2` `3` pick a card and `F` changes speed.
-
-Floors 14, 9 and G appear in the tower as coming soon.
+**Presenter mode** (tick it on the start screen) always plays the same run. `N` skips to the next beat, `Space` pauses, number keys choose options, `F` changes speed.
 
 ## Project layout
 
@@ -37,15 +34,34 @@ Floors 14, 9 and G appear in the tower as coming soon.
 index.html      page shell and screens
 style.css       interface styles
 js/util.js      helpers: seeded random numbers, pathfinding, storage
-js/data.js      tuning values, maps, personalities and the four floors
-js/sim.js       the simulation: routines, moments, resistance, upgrades, threats, the boss
+js/data.js      tuning, effect sizes, the map, people, interventions and levels
+js/sim.js       the day: itinerary, the decision model, scoring, the live day
 js/render.js    everything drawn on the canvas
-js/ui.js        HUD, coaching beats, upgrade picker, banners, screens, input
+js/pitch.js     the board pitch mini-game
+js/ui.js        the flow of a level, HUD, planning on foot, screens, input
 js/main.js      start-up and the game loop
-design/         the game brief
+tools/          balance bots and browser checks (Node)
+design/         the brief and the handover
 ```
 
-Most balancing lives in `js/data.js`: damage and timing in `CFG`, resistance by personality in `RES`, the upgrade cards in `CARDS`, and the day's schedule of threats in `SLICE`.
+## How the simulation works
+
+Each level has a fixed itinerary (who leaves their desk, when and where to) and fixed dice rolls. Whether someone locks up depends only on their personality, the moment (lunch, rushing to a meeting) and your plan. So the same day replays exactly, and differences between day one and day two are caused by what you changed.
+
+`Sim.evaluate` runs that decision model without drawing anything, which is what the balance bots use. `tools/consistency.js` checks that the drawn day and the evaluator agree.
+
+## Checking balance and screens
+
+```
+node tools/balance.js 40       # no plan, spam, random, sensible, best and single-family plans over 40 seeds
+node tools/pitchbots.js        # board pitch payouts by play style
+node tools/timing.js           # real seconds for day one and day two
+node tools/consistency.js      # the drawn day matches the evaluator
+node tools/smoke.js 1920 1080  # plays through in Chromium with real clicks, saves screenshots, reports console errors
+node tools/smoke.js 844 390
+```
+
+Most balancing lives in `js/data.js`: timing and scoring in `CFG`, effect sizes in `FX`, personalities in `ARCH`, and costs in `INTERVENTIONS`.
 
 ## Notes
 
