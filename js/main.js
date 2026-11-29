@@ -11,7 +11,7 @@
       last = now;
       const G = OH.Sim.G;
       if (G) OH.Sim.update(dt);
-      OH.UI.frame();
+      OH.UI.frame(dt);
       OH.R.draw(OH.Sim.G, OH.UI);
       requestAnimationFrame(frame);
     }

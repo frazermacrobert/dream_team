@@ -1,11 +1,23 @@
-/* OFFICE HOURS: the office simulation. All behaviour change comes from here. */
+/* OFFICE HOURS: the Floor 4 slice. People, moments, upgrades and threats. */
 (function () {
   const OH = window.OH;
-  const { clamp, rng, pick, shuffle, rand, chance, any, dist, fmtTime } = OH;
+  const { clamp, rng, shuffle, dist, fmtTime } = OH;
   const CFG = OH.CFG;
 
   const WALKABLE = new Set(['.', 's', 'c', 'm', 'S', 'B', 'L', 'G', 'E']);
   const BREAK_SEATS = new Set(['c', 'S', 'B']);
+  const ELEPHANT_SRC = new Set(['champion', 'shoutout', 'peers', 'challenge']);
+  const PODS = [
+    { id: 'A', x1: 10, x2: 12, y1: 1, y2: 4, poster: { x: 13, y: 2 } },
+    { id: 'B', x1: 15, x2: 17, y1: 1, y2: 4, poster: { x: 18, y: 2 } },
+    { id: 'C', x1: 10, x2: 12, y1: 6, y2: 9, poster: { x: 13, y: 7 } },
+    { id: 'D', x1: 15, x2: 17, y1: 6, y2: 9, poster: { x: 18, y: 7 } },
+  ];
+  const CAMS = [
+    { x: 7.5, y: 0, w: 8, h: 6.5 },
+    { x: 0, y: 0, w: 21, h: 10.5 },
+    { x: 0, y: 0, w: 28, h: 15 },
+  ];
 
   // ---------------- Map ----------------
   function buildMap(def) {
@@ -19,41 +31,34 @@
       for (const [name, x1, y1, x2, y2] of def.zones) if (x >= x1 && x <= x2 && y >= y1 && y <= y2) { z = name; break; }
       map.zone[y * w + x] = z;
     }
-    map.zoneAt = (x, y) => map.zone[(clamp(Math.floor(y), 0, h - 1)) * w + clamp(Math.floor(x), 0, w - 1)];
+    map.zoneAt = (x, y) => map.zone[clamp(Math.floor(y), 0, h - 1) * w + clamp(Math.floor(x), 0, w - 1)];
     map.isWalk = (x, y) => x >= 0 && y >= 0 && x < w && y < h && map.walk[y * w + x] === 1;
-
-    // desks and their chairs
     map.desks = [];
-    const usedSeat = new Set();
+    const used = new Set();
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (rows[y][x] !== 'D') continue;
       for (const dy of [-1, 1]) {
-        if (map.ch(x, y + dy) === 's' && !usedSeat.has(x + ',' + (y + dy))) {
-          usedSeat.add(x + ',' + (y + dy));
-          map.desks.push({ i: map.desks.length, x, y, sx: x, sy: y + dy, side: dy, owner: null, screen: 'off', unlockedAt: 0 });
+        if (map.ch(x, y + dy) === 's' && !used.has(x + ',' + (y + dy))) {
+          used.add(x + ',' + (y + dy));
+          map.desks.push({ i: map.desks.length, x, y, sx: x, sy: y + dy, side: dy, owner: null, screen: 'off', ring: 0 });
           break;
         }
       }
     }
-    // break spots by zone
-    map.spots = {};
-    map.lifts = []; map.doors = []; map.gates = []; map.meetSeats = [];
+    map.spots = {}; map.lifts = []; map.meetSeats = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const c = rows[y][x];
       if (c === 'L') map.lifts.push({ x, y });
-      if (c === 'E') map.doors.push({ x, y });
-      if (c === 'G') map.gates.push({ x, y });
       if (c === 'm') map.meetSeats.push({ x, y });
       if (c === '.' || BREAK_SEATS.has(c)) {
         const z = map.zone[y * w + x];
         (map.spots[z] = map.spots[z] || []).push({ x, y, seat: BREAK_SEATS.has(c) });
       }
     }
-    // spots beside printers and docking benches
     map.spots.printer = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (rows[y][x] !== '.') continue;
-      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const c = map.ch(x + dx, y + dy);
         if (c === 'p' || c === 'd') { map.spots.printer.push({ x, y, seat: true }); break; }
       }
@@ -61,152 +66,210 @@
     return map;
   }
 
-  // ---------------- People ----------------
-  function makePeople(L, map, r) {
-    const n = L.staff;
-    const names = shuffle(r, OH.FIRST);
-    const archs = shuffle(r, L.arch.slice(0, n));
-    // states: sceptics and new starters skew low
-    let pool = [];
-    L.states.forEach((c, s) => { for (let i = 0; i < c; i++) pool.push(s); });
-    while (pool.length < n) pool.push(1);
-    pool = shuffle(r, pool);
-    const people = [];
-    const desks = shuffle(r, map.desks.slice());
-    for (let i = 0; i < n; i++) {
-      const ak = archs[i];
-      const A = OH.ARCH[ak];
-      let st = pool[i];
-      if (ak === 'newbie') st = Math.min(st, 0);
-      const v = () => (r() - 0.5) * 0.24;
-      const mood = pick(r, OH.MOODS);
-      const sus = {};
-      for (const k in A.sus) sus[k] = clamp(A.sus[k] * (1 + v()), 0.15, 2);
-      const first = names[i % names.length];
-      const e = {
-        id: i, name: first + ' ' + String.fromCharCode(65 + Math.floor(r() * 26)) + '.', first,
-        dept: pick(r, L.depts), ak, A, mood,
-        look: {
-          skin: pick(r, OH.LOOK.skin), hair: pick(r, OH.LOOK.hair), style: pick(r, OH.LOOK.style),
-          top: pick(r, OH.LOOK.top), acc: pick(r, OH.LOOK.acc), legs: pick(r, ['#22305C', '#2A2A3A', '#5B4636', '#3B4A7A']),
-        },
-        attnBase: clamp(A.attn + v() + mood.attn, 0.15, 1),
-        trust: clamp(A.trust + v() + mood.trust, 0.1, 1),
-        busyBase: clamp(A.busy + v() * 0.6 + mood.busy, 0.2, 1),
-        habit: clamp(A.habit * (1 + v()), 0.4, 1.6),
-        infl: clamp(A.infl + v(), 0.1, 1),
-        social: clamp(A.social + v(), 0.1, 1),
-        sus,
-        state: st, prog: r() * 0.4, startState: st,
-        lastResult: null, lastMomentAt: -999, lastSuccessAt: -999, successes: 0, misses: 0, maxState: st,
-        x: 0, y: 0, path: [], mode: 'out', act: null, present: false, rushing: false, fx: 1, fy: 1,
-        walkPhase: r() * 6,
-        desk: null, arriveAt: 0, leaveAt: 0, lunchAt: 0, hadLunch: false, gone: false, returnAt: 0, returnVia: 'lift',
-        meetDone: {}, reminderUntil: -1, reminderBoost: 0, nudges: [], recognised: 0, advocateUntil: -1,
-        seen: {}, bubble: null, say: null, phish: null, phishAlert: false, lastGateAt: -99,
-        chatUntil: -1, attn: 0, busy: 0, advancedBy: {},
-      };
-      e.attn = e.attnBase;
-      if (L.map === 'office') {
-        e.desk = desks[i];
-        e.desk.owner = e.id;
-        const early = ak === 'stretched' || ak === 'focused';
-        e.arriveAt = L.start + (early ? rand(0, 30) : rand(5, 70)) + (mood.busy > 0.1 ? 10 : 0);
-        e.leaveAt = L.end - (ak === 'stretched' ? rand(5, 25) : rand(15, 55));
-        e.lunchAt = rand(715, 790);
-      } else {
-        e.arriveAt = L.start + rand(0, 22);
-        e.leaveAt = 9999;
-        e.returnVia = 'door';
-      }
-      e.returnAt = e.arriveAt;
-      people.push(e);
-    }
-    return people;
-  }
-
-  // ---------------- Game state ----------------
+  // ---------------- State ----------------
   const Sim = (OH.Sim = {});
   let G = null;
+  let R = Math.random;
+  const rand = (a, b) => a + R() * (b - a);
+  const chance = (p) => R() < p;
+  const any = (arr) => arr[Math.floor(R() * arr.length)];
 
-  Sim.start = function (levelIndex) {
-    const L = OH.LEVELS[levelIndex];
-    const map = buildMap(OH.MAPS[L.map]);
-    const r = rng(L.seed);
-    G = Sim.G = {
-      li: levelIndex, L, map, t: L.start, rt: 0, speed: 1, paused: false, hold: false, over: false,
-      budget: L.budget, trust: L.trust, fatigue: 0, attention: 70, fatiguePeak: 0,
-      people: [], posters: [], champ: null, pending: [], fx: [], floats: [], events: [],
-      cd: {}, occ: new Map(), log: [], meetings: [], waves: [], targetHit: false,
-      stats: { moments: 0, ok: 0, miss: 0, ignored: 0, regress: 0, peerAdv: 0, peerSet: new Set(), clicks: 0, reports: 0,
-               prompted: 0, phishSent: 0, broadcasts: 0, nudges: 0, posters: 0, recogs: 0, champs: 0, spent: 0, adoptHistory: [] },
-      socialAcc: 0, nextPosterId: 1, seq: 1, nextTrickle: 0,
+  function makePerson(id, ak, res, r, S, name) {
+    const A = OH.ARCH[ak];
+    const pick = (arr) => arr[Math.floor(r() * arr.length)];
+    const first = name ? name.split(' ')[0] : null;
+    return {
+      id, ak, A, name: name || null, first, dept: pick(S.depts),
+      look: { skin: pick(OH.LOOK.skin), hair: pick(OH.LOOK.hair), style: pick(OH.LOOK.style), top: pick(OH.LOOK.top), acc: pick(OH.LOOK.acc), legs: pick(['#22305C', '#2A2A3A', '#5B4636', '#3B4A7A']) },
+      res, resMax: res, habit: false, social: A.social,
+      x: 0, y: 0, path: [], mode: 'out', act: null, present: false, rushing: false, fx: 1, fy: 1, walkPhase: r() * 6,
+      desk: null, arriveAt: 0, leaveAt: 0, lunchAt: 0, hadLunch: false, gone: false, returnAt: 9999, lastExit: null,
+      meetDone: {}, moment: null, phish: null, ringing: null, bubble: null, say: null, chatUntil: -1, hitFlash: -9, finalDesk: false,
     };
-    G.people = makePeople(L, map, r);
-    // meetings
-    (L.meetings || []).forEach((m, i) => {
-      const candidates = shuffle(r, G.people.filter((p) => p.ak !== 'newbie' || r() < 0.4));
-      G.meetings.push({ i, at: m.at, dur: m.dur, att: candidates.slice(0, m.n).map((p) => p.id), started: false });
+  }
+
+  Sim.start = function (opts) {
+    opts = opts || {};
+    const S = OH.SLICE;
+    const map = buildMap(OH.MAPS[S.map]);
+    const r = rng(S.seed);
+    R = opts.presenter ? rng(4242) : Math.random;
+    G = Sim.G = {
+      S, map, t: 510, rt: 0, speed: 1, paused: false, hold: false, over: false, presenter: !!opts.presenter,
+      phase: 0, beat: 'intro', cam: Object.assign({}, CAMS[0]), camT: CAMS[0],
+      trust: 80, security: 100, meter: 0, picks: 0, pendingPick: false, cards: {}, deck: [],
+      streak: 0, bestStreak: 0, people: [], posters: [], champ: null, strangers: [], boss: null,
+      fx: [], floats: [], events: [], occ: new Map(), meetings: [], slowUntil: -1, lastSlow: -9, lastIdle: -9,
+      socialAcc: 0, nextCall: S.callsFrom, waves: S.phishWaves.map((at) => ({ at, warned: false, fired: false })),
+      strangerTimes: S.strangers.map((at) => ({ at, fired: false })), bossFired: false, bossBeaten: false,
+      stats: { caught: 0, missed: 0, self: 0, reports: 0, clicks: 0, challenged: 0, breaches: 0, calls: 0, blocked: 0, habits: [], dmg: {} },
+    };
+    // pod A first, then everyone else
+    const podDesks = map.desks.filter((d) => d.x >= 10 && d.x <= 12 && d.y >= 2 && d.y <= 3);
+    const samDesk = podDesks.find((d) => d.x === 11 && d.y === 3);
+    const podOrder = [samDesk].concat(podDesks.filter((d) => d !== samDesk));
+    const names = shuffle(r, OH.FIRST.filter((n) => n !== 'Sam'));
+    let ni = 0;
+    S.podA.forEach((p, i) => {
+      const e = makePerson(i, p.ak, p.res, r, S, p.name || names[ni++] + ' ' + String.fromCharCode(65 + Math.floor(r() * 26)) + '.');
+      e.desk = podOrder[i]; e.desk.owner = e.id; e.pod = 'A';
+      G.people.push(e);
     });
-    (L.phishWaves || []).forEach((w) => G.waves.push({ at: w.at, share: w.share, warned: false, fired: false }));
-    OH.CFG.TOOL_ORDER.forEach((k) => (G.cd[k] = -999));
+    const others = shuffle(r, map.desks.filter((d) => d.owner == null));
+    S.rest.forEach((ak, i) => {
+      const base = OH.RES[ak];
+      const e = makePerson(G.people.length, ak, Math.round(base + (r() - 0.5) * 24), r, S, names[ni++] + ' ' + String.fromCharCode(65 + Math.floor(r() * 26)) + '.');
+      e.desk = others[i]; e.desk.owner = e.id;
+      e.arriveAt = S.dayStart + i * 4 + r() * 6;
+      G.people.push(e);
+    });
+    for (const e of G.people) {
+      e.pod = (PODS.find((p) => e.desk.sx >= p.x1 && e.desk.sx <= p.x2 && e.desk.sy >= p.y1 && e.desk.sy <= p.y2) || {}).id;
+      e.leaveAt = rand(1008, 1044);
+      e.lunchAt = rand(715, 790);
+    }
+    G.spareDesks = map.desks.filter((d) => d.owner == null);
+    // meetings
+    S.meetings.forEach((m, i) => {
+      const cands = shuffle(r, G.people.slice(1));
+      G.meetings.push({ i, at: m.at, dur: m.dur, att: cands.slice(0, m.n).map((p) => p.id) });
+    });
+    // Sam is at their desk already
+    const sam = G.people[0];
+    sam.present = true; sam.x = sam.desk.sx + 0.5; sam.y = sam.desk.sy + 0.5;
+    sam.mode = 'do'; sam.act = { type: 'desk', until: G.t + 4, label: 'Working', startedAt: G.t }; sam.desk.screen = 'active';
     return G;
   };
 
-  // --------------- helpers ---------------
+  // ---------------- helpers ----------------
   const key = (x, y) => x + ',' + y;
   function notify(kind, text, extra) { G.events.push(Object.assign({ kind, text }, extra || {})); }
-  function float(text, x, y, col, big) { G.floats.push({ text, x, y, col: col || '#120E2A', t0: G.rt, dur: big ? 2.2 : 1.6, big: !!big }); }
+  function float(text, x, y, col, size) { G.floats.push({ text, x, y, col: col || '#FFFFFF', t0: G.rt, dur: size === 'xl' ? 1.8 : 1.2, size: size || 'm' }); }
   function fx(type, x, y, o) { G.fx.push(Object.assign({ type, x, y, t0: G.rt }, o || {})); }
-  function bubble(e, icon, dur) { e.bubble = { icon, t0: G.rt, dur: dur || 1.8 }; }
+  function bubble(e, icon, dur) { e.bubble = { icon, t0: G.rt, dur: dur || 1.6 }; }
   function say(e, text, force) {
-    if (!text) return;
     const active = G.people.filter((p) => p.say && G.rt - p.say.t0 < p.say.dur).length;
-    if (!force && active >= 3) return;
-    e.say = { text, t0: G.rt, dur: 2.4 };
+    if (!force && active >= 2) return;
+    e.say = { text, t0: G.rt, dur: 2.2 };
   }
-  Sim.adopted = (e) => e.state >= 3 && e.successes > 0 && e.lastResult !== 'miss';
-  Sim.adoptCount = () => G.people.filter(Sim.adopted).length;
+  const lvl = (k) => G.cards[k] || 0;
+  Sim.lvl = lvl;
+  Sim.staff = () => G.people.filter((p) => !p.isBoss);
+  Sim.habitCount = () => G.people.filter((p) => !p.isBoss && p.habit).length;
   Sim.zoneName = (z) => (OH.ZONES[z] ? OH.ZONES[z].name : z);
+  Sim.threshold = () => CFG.THRESHOLDS[Math.min(G.picks, CFG.THRESHOLDS.length - 1)] + (G.picks >= CFG.THRESHOLDS.length ? (G.picks - CFG.THRESHOLDS.length + 1) * 500 : 0);
+  Sim.prevThreshold = () => (G.picks === 0 ? 0 : CFG.THRESHOLDS[Math.min(G.picks - 1, CFG.THRESHOLDS.length - 1)]);
+  const trustMult = () => (G.trust >= 70 ? 1 : 0.5 + 0.5 * (G.trust / 70));
+  const streakMult = () => {
+    const l = lvl('streak'); if (!l) return 1;
+    return 1 + Math.min(5, G.streak) * (l === 1 ? 0.15 : 0.25);
+  };
+  Sim.streakMult = streakMult;
 
-  function recept(e, kind) {
-    const att = 0.5 + 0.5 * e.attn;
-    const tr = clamp(e.trust * (0.45 + (G.trust / 100) * 0.9), 0.05, 1.2);
-    const fat = 1 - Math.min(0.55, G.fatigue / 150);
-    return e.sus[kind] * att * (0.45 + 0.55 * tr) * fat;
-  }
-  Sim.recept = recept;
-
-  // Move a person up the ladder. src is a log entry, or a string tag.
-  function influence(e, amount, maxState, src) {
-    if (amount <= 0 || e.state >= maxState) return false;
-    amount *= G.L.ease || 1;
-    const before = e.state;
-    e.prog += amount;
-    while (e.prog >= 1 && e.state < maxState) {
-      e.state++; e.prog -= 1;
-      if (e.state > e.maxState) e.maxState = e.state;
+  function hit(e, amt, src) {
+    if (!e || e.habit || amt <= 0) return 0;
+    let m = trustMult();
+    if (src === 'catch' || src === 'phish' || src === 'challenge' || src === 'ripple') m *= streakMult();
+    if (e.isBoss && ELEPHANT_SRC.has(src)) m *= 1.6;
+    const raw = amt * m;
+    const d = raw >= 1 ? Math.round(raw) : raw;
+    e.res = Math.max(0, e.res - d);
+    G.meter += d;
+    G.stats.dmg[src] = (G.stats.dmg[src] || 0) + d;
+    if (d >= 1) {
+      const big = d >= 15;
+      float('-' + Math.round(d), e.x + (R() - 0.5) * 0.3, e.y - 1.25, big ? '#FFFFFF' : '#FFE7F0', big ? 'l' : 's');
+      e.hitFlash = G.rt;
     }
-    if (e.state >= maxState) e.prog = Math.min(e.prog, 0.92);
-    if (src && typeof src === 'object') {
-      if (amount > 0.05) src.touched.add(e.id);
-      if (e.state > before) { src.advanced.add(e.id); }
-    }
-    if (e.state > before) {
-      const tag = src && typeof src === 'object' ? src.tool : src;
-      e.advancedBy[tag] = (e.advancedBy[tag] || 0) + 1;
-      float(OH.STATES[e.state], e.x, e.y - 1.3, OH.STATE_COL[e.state], true);
-      fx('levelup', e.x, e.y, { col: OH.STATE_COL[e.state] });
-      return true;
-    }
-    return false;
+    if (e.res <= 0.001) e.isBoss ? beatBoss(e, src) : becomeHabit(e, src);
+    checkPick();
+    return d;
   }
 
+  function becomeHabit(e, src) {
+    e.res = 0; e.habit = true; e.moment = null; e.ringing = null;
+    if (e.desk.screen === 'unlocked') e.desk.screen = 'locked';
+    G.stats.habits.push({ id: e.id, t: G.t, src });
+    fx('habit', e.x, e.y);
+    float('HABIT!', e.x, e.y - 1.6, '#3DF5B0', 'xl');
+    bubble(e, 'star', 2);
+    if (G.phase > 0 || e.id !== 0) say(e, any(['Win + L, every time.', 'Got it now.', 'Locked. Always.']), true);
+    const l = lvl('shoutout');
+    if (l && src !== 'shoutout') {
+      for (const o of G.people) if (o !== e && o.present && !o.habit && dist(o.x, o.y, e.x, e.y) <= 3.5) { bubble(o, 'clap', 1.4); hit(o, l === 1 ? 9 : 15, 'shoutout'); }
+    }
+    notify('habit', e.first + ' has made it a habit', { id: e.id });
+  }
+
+  function beatBoss(e) {
+    e.res = 0; e.habit = true; e.moment = null; G.bossBeaten = true;
+    fx('habit', e.x, e.y, { big: true });
+    float('CONVERTED!', e.x, e.y - 1.8, '#FFE14D', 'xl');
+    say(e, 'Fine. You win. I lock it now.', true);
+    notify('banner', 'Gavin is converted!', { sub: 'Everyone on the floor is inspired', col: '#10B27C' });
+    for (const o of G.people) if (o !== e && o.present && !o.habit) hit(o, 15, 'boss');
+  }
+
+  function checkPick() {
+    if (!G.pendingPick && G.meter >= Sim.threshold() && G.phase >= 1) {
+      G.pendingPick = true;
+      G.deck = dealCards();
+      notify('pick', 'Pick an upgrade');
+    }
+  }
+
+  function dealCards() {
+    const out = [];
+    for (const fam of ['rider', 'elephant', 'path']) {
+      const opts = Object.keys(OH.CARDS).filter((k) => OH.CARDS[k].fam === fam && lvl(k) < 2);
+      if (opts.length) out.push(any(opts));
+    }
+    while (out.length < 3) {
+      const opts = Object.keys(OH.CARDS).filter((k) => lvl(k) < 2 && !out.includes(k));
+      if (!opts.length) break;
+      out.push(any(opts));
+    }
+    return out;
+  }
+
+  Sim.pickCard = function (k) {
+    if (!G.pendingPick) return;
+    G.cards[k] = (G.cards[k] || 0) + 1;
+    G.picks++;
+    G.pendingPick = false;
+    applyCard(k, G.cards[k]);
+    notify('card', OH.CARDS[k].name, { card: k });
+    checkPick();
+  };
+
+  function applyCard(k, l) {
+    if (k === 'briefing') {
+      fx('ring', 14, 7, { dur: 2.4 });
+      for (const e of G.people) if (e.present && !e.habit) Sim.pending.push({ at: G.t + dist(14, 7, e.x, e.y) / 11, fn: () => { bubble(e, 'mail', 1.4); hit(e, l === 1 ? 15 : 25, 'briefing'); } });
+    }
+    if (k === 'champion') {
+      if (!G.champ) {
+        const lift = G.map.lifts[0];
+        G.champ = { x: lift.x + 0.5, y: lift.y + 0.5, path: OH.astar(G.map, lift.x, lift.y, 4, 2) || [], mode: 'walk', walkPhase: 0, fx: 1, fy: 1, sayT: 0 };
+      }
+      G.champ.radius = l === 1 ? 3.5 : 4.6;
+      G.champ.rate = l === 1 ? 0.9 : 1.5;
+    }
+    if (k === 'poster') {
+      const used = new Set(G.posters.map((p) => p.pod));
+      const scored = PODS.filter((p) => !used.has(p.id)).map((p) => ({ p, s: G.people.filter((e) => e.pod === p.id && !e.habit).reduce((a, e) => a + e.res, 0) }))
+        .sort((a, b) => b.s - a.s);
+      if (scored.length) {
+        const p = scored[0].p;
+        G.posters.push({ pod: p.id, x: p.poster.x, y: p.poster.y, radius: 2.9, born: G.rt });
+        fx('drop', p.poster.x + 0.5, p.poster.y + 0.5);
+      }
+    }
+  }
+  // ---------------- routines ----------------
   function reserve(spot, e) { if (spot) G.occ.set(key(spot.x, spot.y), e.id); }
-  function release(e) {
-    for (const [k, v] of G.occ) if (v === e.id) G.occ.delete(k);
-  }
-  function freeSpot(list, e, preferSeat) {
+  function release(e) { for (const [k, v] of G.occ) if (v === e.id) G.occ.delete(k); }
+  function freeSpot(list, preferSeat) {
     if (!list || !list.length) return null;
     const free = list.filter((s) => !G.occ.has(key(s.x, s.y)));
     if (!free.length) return any(list);
@@ -214,290 +277,345 @@
     if (preferSeat && seats.length && chance(0.75)) return any(seats);
     return any(free);
   }
-
   function goTo(e, spot, act) {
     release(e);
+    if (!spot) { e.mode = 'do'; e.act = Object.assign({ until: G.t + 2 }, act); return; }
     const p = OH.astar(G.map, Math.floor(e.x), Math.floor(e.y), spot.x, spot.y);
-    if (!p) { // unreachable, try to stay put
-      e.path = []; e.mode = 'do'; e.act = Object.assign({ until: G.t + 2 }, act); return;
-    }
-    e.path = p; e.mode = 'walk'; e.act = act; e.act.spot = spot;
+    if (!p) { e.path = []; e.mode = 'do'; e.act = Object.assign({ until: G.t + 2 }, act); return; }
+    e.path = p; e.mode = 'walk'; e.act = act; act.spot = spot;
     if (act.type !== 'desk' && act.type !== 'lockback') reserve(spot, e);
   }
-
   function dueMeeting(e) {
+    if (e.isBoss) return null;
     for (const m of G.meetings) {
-      if (e.meetDone[m.i]) continue;
-      if (!m.att.includes(e.id)) continue;
+      if (e.meetDone[m.i] || !m.att.includes(e.id) || m.cancelled) continue;
       if (G.t >= m.at - 5 && G.t < m.at + m.dur - 8) return m;
     }
     return null;
   }
-
-  function nextCommitment(e) {
+  function nextCommit(e) {
     let c = e.leaveAt;
     if (!e.hadLunch && e.lunchAt > G.t) c = Math.min(c, e.lunchAt);
-    for (const m of G.meetings) if (!e.meetDone[m.i] && m.att.includes(e.id) && m.at - 5 > G.t) c = Math.min(c, m.at - 5);
+    for (const m of G.meetings) if (!m.cancelled && !e.meetDone[m.i] && m.att.includes(e.id) && m.at - 5 > G.t) c = Math.min(c, m.at - 5);
     return c;
   }
-
-  function busyFactor(e) {
-    const t = G.t;
-    let b;
-    const a = e.act ? e.act.type : '';
-    if (e.mode === 'walk') b = e.rushing ? 0.85 : 0.35;
-    else if (a === 'desk') {
-      b = e.busyBase;
-      if (t > 570 && t < 700) b += 0.1;
-      if (t > 840 && t < 960) b += 0.08;
-      if (t > 990) b -= 0.12;
-      if (t - (e.act.startedAt || t) < 8) b -= 0.2; // just sat down
-    } else if (a === 'meeting') b = 1;
-    else if (a === 'lunch') b = 0.1;
-    else b = 0.2;
-    return clamp(b, 0, 1);
+  function goDesk(e, dur, label) { goTo(e, { x: e.desk.sx, y: e.desk.sy }, { type: 'desk', dur, label: label || 'Working at desk' }); }
+  function exitVia(e, outFor, why) {
+    const labels = { home: 'Heading home', lunch: 'Out for lunch', out: 'Popping out' };
+    goTo(e, any(G.map.lifts), { type: 'exit', outFor, why, label: labels[why] });
   }
 
-  // ---------------- Planning (office) ----------------
-  function planOffice(e) {
+  function plan(e) {
     const t = G.t;
     const was = e.act ? e.act.type : 'arrive';
+    if (G.phase < 2) {
+      if (was !== 'desk') return goDesk(e, rand(5, 11));
+      return goTo(e, freeSpot(G.map.spots.kitchen, true), { type: 'coffee', dur: rand(4, 8), label: 'Grabbing a coffee' });
+    }
     if (t >= e.leaveAt) {
-      if (was === 'desk' || e.finalDesk) return exitVia(e, 'lift', null, 'home');
-      e.finalDesk = true;
-      return goDesk(e, 1.5, 'Packing up');
+      if (was === 'desk' || e.finalDesk) return exitVia(e, 0, 'home');
+      e.finalDesk = true; return goDesk(e, 1.5, 'Packing up');
     }
     const m = dueMeeting(e);
-    if (m) return goMeeting(e, m);
-    if (!e.hadLunch && t >= e.lunchAt) {
+    if (m) {
+      e.meetDone[m.i] = true;
+      const seats = G.map.meetSeats.filter((s) => !G.occ.has(key(s.x, s.y)));
+      e.rushing = t > m.at - 3 && lvl('nomeet') < 2 && !(lvl('nomeet') && t < 780);
+      return goTo(e, seats.length ? seats[0] : freeSpot(G.map.spots.meeting), { type: 'meeting', untilAbs: m.at + m.dur, label: e.rushing ? 'Late for a meeting!' : 'Heading to a meeting' });
+    }
+    if (!e.isBoss && !e.hadLunch && t >= e.lunchAt) {
       e.hadLunch = true;
-      if (chance(0.55)) return goTo(e, freeSpot(G.map.spots.kitchen, e, true), { type: 'lunch', dur: rand(25, 40), label: 'Lunch in the kitchen' });
-      return exitVia(e, 'lift', rand(35, 55), 'lunch');
+      if (chance(0.55)) return goTo(e, freeSpot(G.map.spots.kitchen, true), { type: 'lunch', dur: rand(22, 35), label: 'Lunch in the kitchen' });
+      return exitVia(e, rand(30, 45), 'lunch');
     }
     if (was !== 'desk') {
-      const left = nextCommitment(e) - t;
-      const d = Math.min(rand(e.A.work[0], e.A.work[1]), Math.max(4, left));
-      return goDesk(e, d, 'Working at desk');
+      const w = e.isBoss ? [9, 15] : e.A.work.map((v) => v * 0.55);
+      return goDesk(e, Math.min(rand(w[0], w[1]), Math.max(4, nextCommit(e) - t)));
     }
-    // a break
-    let wk = 2.4 + e.social * 2, wb = 0.8 + e.social * 3, wp = 1.4, wo = 0.6;
-    if ((t > 600 && t < 660) || (t > 900 && t < 945)) wk *= 1.7;
-    if (G.L.moments.includes('phish')) wo *= 0.7;
-    const tot = wk + wb + wp + wo;
-    let roll = Math.random() * tot;
-    if ((roll -= wk) < 0) return goTo(e, freeSpot(G.map.spots.kitchen, e, true), { type: 'coffee', dur: rand(7, 15), label: 'Grabbing a coffee' });
-    if ((roll -= wb) < 0) return goTo(e, freeSpot(G.map.spots.breakout, e, true), { type: 'breakout', dur: rand(9, 18), label: 'Chatting in the breakout' });
-    if ((roll -= wp) < 0) return goTo(e, freeSpot(G.map.spots.printer, e, false), { type: 'printer', dur: rand(3, 6), label: 'At the printer' });
-    return exitVia(e, 'lift', rand(8, 16), 'out');
-  }
-
-  function goDesk(e, dur, label) {
-    goTo(e, { x: e.desk.sx, y: e.desk.sy }, { type: 'desk', dur, label });
-  }
-  function goMeeting(e, m) {
-    e.meetDone[m.i] = true;
-    const seats = G.map.meetSeats.filter((s) => !G.occ.has(key(s.x, s.y)));
-    const spot = seats.length ? seats[0] : freeSpot(G.map.spots.meeting, e, false);
-    e.rushing = G.t > m.at - 3;
-    goTo(e, spot, { type: 'meeting', untilAbs: m.at + m.dur, label: e.rushing ? 'Late for a meeting!' : 'Heading to a meeting' });
-  }
-  function exitVia(e, via, outFor, why) {
-    const list = via === 'lift' ? G.map.lifts : G.map.doors;
-    const spot = any(list);
-    const labels = { home: 'Heading home', lunch: 'Out for lunch', out: 'Popping out', up: 'Heading upstairs' };
-    goTo(e, spot, { type: 'exit', outFor, why, via, label: labels[why] || 'Leaving' });
-  }
-
-  // ---------------- Planning (lobby) ----------------
-  function planLobby(e) {
-    const was = e.act ? e.act.type : 'arrive';
-    const sp = G.map.spots;
-    if (was === 'arrive' || was === 'cafe' || was === 'seat') {
-      if (was === 'arrive' && chance(0.5)) return goTo(e, freeSpot(sp.cafe, e, true), { type: 'cafe', dur: rand(4, 9), label: 'Buying a coffee' });
-      return exitVia(e, 'lift', rand(10, 22), 'up');
-    }
-    if (was === 'fromLift') {
-      const r = Math.random();
-      if (r < 0.45) return goTo(e, freeSpot(sp.cafe, e, true), { type: 'cafe', dur: rand(4, 9), label: 'Coffee run' });
-      if (r < 0.65) return goTo(e, freeSpot(sp.seating, e, true), { type: 'seat', dur: rand(5, 10), label: 'Waiting for a visitor' });
-      return exitVia(e, 'door', rand(6, 14), 'out');
-    }
-    return exitVia(e, 'lift', rand(10, 22), 'up');
-  }
-
-  function plan(e) { if (G.L.map === 'lobby') planLobby(e); else planOffice(e); }
-
-  function spawn(e) {
-    const via = e.returnVia;
-    const spot = via === 'door' ? any(G.map.doors) : any(G.map.lifts);
-    e.x = spot.x + 0.5; e.y = spot.y + 0.5;
-    e.present = true; e.mode = 'do'; e.rushing = false;
-    e.act = { type: e.lastExit === 'up' ? 'fromLift' : 'arrive' };
-    if (G.L.map === 'office') e.act = { type: e.lastExit ? 'return' : 'arrive' };
-    plan(e);
-  }
-
-  // ---------------- Moments ----------------
-  function momentChance(e, wx, wy, rushing) {
-    let p = CFG.BASE_DO[e.state];
-    if (e.reminderUntil > G.t) p += e.reminderBoost;
-    let pb = 0;
-    for (const po of G.posters) {
-      if (dist(wx, wy, po.x + 0.5, po.y + 0.5) <= po.radius + 0.6) {
-        pb += 0.2 * po.novelty * Math.min(1.3, po.rel);
-        po.log.reminded = (po.log.reminded || 0) + 1;
-      }
-    }
-    p += Math.min(0.26, pb);
-    if (G.champ && G.champ.mode === 'stay' && dist(wx, wy, G.champ.x, G.champ.y) < G.champ.radius) p += 0.12;
-    if (rushing) p -= 0.22;
-    if (e.busy > 0.8) p -= 0.06;
-    if (G.fatigue > 60) p -= 0.05;
-    return clamp(p, 0.02, 0.97);
-  }
-
-  function momentResult(e, kind, ok, neutral, prompted) {
-    G.stats.moments++;
-    e.lastMomentAt = G.t;
-    if (neutral) {
-      e.lastResult = 'ignored'; G.stats.ignored++;
-      if (e.state === 3) e.prog = Math.max(0, e.prog - 0.12);
-      return;
-    }
-    e.lastResult = ok ? 'ok' : 'miss';
-    if (ok) {
-      e.successes++; e.lastSuccessAt = G.t; G.stats.ok++;
-      if (prompted) G.stats.prompted++;
-      if (e.state < 3) influence(e, 0.45 * e.habit, 3, 'moment');
-      else if (e.state === 3) influence(e, (prompted ? 0.3 : 0.5) * e.habit, 4, 'moment');
-    } else {
-      e.misses++; G.stats.miss++;
-      if (e.state === 3) {
-        e.prog -= 0.35;
-        if (e.prog < 0) { e.state = 2; e.prog = 0.55; G.stats.regress++; float('Slipped back', e.x, e.y - 1.3, '#C2185B'); }
-      } else if (e.state === 4) {
-        e.prog -= 0.25;
-        if (e.prog < 0) { e.state = 3; e.prog = 0.7; G.stats.regress++; float('Slipped back', e.x, e.y - 1.3, '#C2185B'); }
-      }
-    }
-  }
-
-  function leaveDeskMoment(e) {
-    const d = e.desk;
-    if (!G.L.moments.includes('leaveDesk')) { d.screen = 'locked'; return; }
-    const rushing = e.rushing || !!dueMeeting(e) && G.t > (dueMeeting(e).at - 2);
-    const p = momentChance(e, d.sx + 0.5, d.sy + 0.5, rushing || e.ak === 'stretched' && chance(0.3));
-    const ok = Math.random() < p;
-    d.screen = ok ? 'locked' : 'unlocked';
-    d.unlockedAt = G.t;
-    momentResult(e, 'leaveDesk', ok);
-    if (ok) { fx('lock', d.x + 0.5, d.y + 0.5); if (chance(0.25)) say(e, any(OH.LINES.doYes.leaveDesk)); }
-    else { fx('unlock', d.x + 0.5, d.y + 0.5); if (chance(0.3)) say(e, any(OH.LINES.doNo.leaveDesk)); }
-  }
-
-  function gateMoment(e, gx, gy) {
-    if (G.t - e.lastGateAt < 2) return;
-    e.lastGateAt = G.t;
-    const p = momentChance(e, gx + 0.5, gy + 0.5, e.rushing);
-    const ok = Math.random() < p;
-    momentResult(e, 'gate', ok);
-    fx(ok ? 'gateOk' : 'gateNo', gx + 0.5, gy + 0.5);
-    if (ok) { bubble(e, 'pass', 1.4); if (chance(0.3)) say(e, any(OH.LINES.doYes.gate)); }
-    else { bubble(e, 'nopass', 1.4); if (chance(0.3)) say(e, any(OH.LINES.doNo.gate)); }
-  }
-
-  function resolvePhish(e, nudged) {
-    const ph = e.phish; e.phish = null;
-    const d = e.desk;
-    let p = momentChance(e, d.sx + 0.5, d.sy + 0.5, false);
-    if (nudged || e.phishAlert) p += 0.45;
-    p -= e.busy * 0.15;
-    p = clamp(p, 0.02, 0.98);
-    e.phishAlert = false;
-    if (Math.random() < p) {
-      G.stats.reports++;
-      momentResult(e, 'phish', true, false, nudged);
-      fx('report', d.x + 0.5, d.y + 0.5);
-      if (chance(0.35)) say(e, any(OH.LINES.doYes.phish));
-      return;
-    }
-    let pc = 0.62 + e.busy * 0.25 - e.state * 0.1 - (e.ak === 'sceptic' ? 0.35 : 0);
-    if (Math.random() < pc) {
-      G.stats.clicks++;
-      momentResult(e, 'phish', false);
-      fx('click', d.x + 0.5, d.y + 0.5);
-      if (chance(0.35)) say(e, any(OH.LINES.doNo.phish));
-    } else {
-      momentResult(e, 'phish', false, true);
-      float('Deleted it', d.x + 0.5, d.y - 0.4, '#3B3F6B');
-    }
-    void ph;
-  }
-
-  // ---------------- Per-person update ----------------
-  function arrive(e) {
-    const a = e.act;
-    e.mode = 'do';
-    a.startedAt = G.t;
-    if (a.type === 'exit') {
-      e.present = false; e.mode = 'out'; release(e);
-      e.lastExit = a.why;
-      if (a.why === 'home') { e.gone = true; return; }
-      e.returnAt = G.t + a.outFor;
-      e.returnVia = a.via;
-      return;
-    }
-    if (a.type === 'lockback') {
-      e.desk.screen = 'locked';
-      fx('lock', e.desk.x + 0.5, e.desk.y + 0.5);
-      momentResult(e, 'leaveDesk', true, false, true);
-      resumeAct(e, a.resume || {});
-      return;
-    }
-    if (a.type === 'meeting') a.until = a.untilAbs;
-    else a.until = G.t + (a.dur || 5);
-    if (a.type === 'desk') { e.desk.screen = 'active'; e.rushing = false; }
-    if (a.type === 'meeting') e.rushing = false;
+    let wk = 2.4 + e.social * 2, wb = 0.8 + e.social * 3, wp = 1.4, wo = 0.5;
+    if ((t > 600 && t < 660) || (t > 900 && t < 945)) wk *= 1.6;
+    let roll = R() * (wk + wb + wp + wo);
+    if ((roll -= wk) < 0) return goTo(e, freeSpot(G.map.spots.kitchen, true), { type: 'coffee', dur: rand(6, 12), label: 'Grabbing a coffee' });
+    if ((roll -= wb) < 0) return goTo(e, freeSpot(G.map.spots.breakout, true), { type: 'breakout', dur: rand(8, 14), label: 'Chatting in the breakout' });
+    if ((roll -= wp) < 0) return goTo(e, freeSpot(G.map.spots.printer), { type: 'printer', dur: rand(3, 5), label: 'At the printer' });
+    return exitVia(e, rand(8, 14), 'out');
   }
 
   function resumeAct(e, r) {
     const spots = { coffee: 'kitchen', lunch: 'kitchen', breakout: 'breakout', printer: 'printer' };
-    if (r.type === 'exit') return exitVia(e, r.via, r.outFor, r.why);
-    if (spots[r.type]) return goTo(e, freeSpot(G.map.spots[spots[r.type]], e, true), { type: r.type, dur: r.dur, label: r.label });
+    if (r.type === 'exit') return exitVia(e, r.outFor, r.why);
+    if (spots[r.type]) return goTo(e, freeSpot(G.map.spots[spots[r.type]], true), { type: r.type, dur: r.dur, label: r.label });
     e.act = { type: 'return' };
     plan(e);
   }
 
-  function finishAct(e) {
-    const a = e.act;
-    if (a && a.type === 'desk') leaveDeskMoment(e);
+  function spawn(e, at) {
+    const spot = at || any(G.map.lifts);
+    e.x = spot.x + 0.5; e.y = spot.y + 0.5;
+    e.present = true; e.mode = 'do'; e.rushing = false;
+    e.act = { type: e.lastExit ? 'return' : 'arrive' };
     plan(e);
   }
 
-  function updatePerson(e, dt) {
-    if (e.mode === 'out') {
-      if (!e.gone && G.t >= e.returnAt && G.t < G.L.end - 2) spawn(e);
+  // ---------------- moments ----------------
+  function windowLen(e) {
+    let w = CFG.WINDOW;
+    if (e.rushing) w *= 0.6;
+    if (e.ringing) w *= 0.5;
+    const l = lvl('warning');
+    if (l) w *= l === 1 ? 1.6 : 2;
+    return w;
+  }
+  function posterNear(x, y) { return G.posters.some((p) => dist(x, y, p.x + 0.5, p.y + 0.5) <= p.radius); }
+
+  function leaveDesk(e) {
+    const d = e.desk;
+    if (e.habit) { d.screen = 'locked'; fx('lock', d.x + 0.5, d.y + 0.5, { small: true }); return; }
+    let p = clamp(0.7 - e.res / 140, 0.05, 0.6);
+    if (posterNear(d.sx + 0.5, d.sy + 0.5)) p += lvl('poster') >= 1 ? 0.5 : 0;
+    if (e.rushing) p -= 0.15;
+    p += lvl('nomeet') * 0.08 + lvl('filter') * 0.06 + lvl('autolock') * 0.05;
+    if (G.phase === 0) p = 0;
+    if (G.phase === 1) p *= 0.4;
+    if (chance(p)) {
+      d.screen = 'locked';
+      G.stats.self++;
+      fx('lock', d.x + 0.5, d.y + 0.5, { small: true });
+      hit(e, CFG.DMG_SELF, 'self');
       return;
     }
-    e.busy = busyFactor(e);
-    const onBreak = e.act && ['coffee', 'breakout', 'lunch', 'cafe', 'seat'].includes(e.act.type);
-    e.attn = clamp(e.attn + dt * (onBreak ? 0.012 : 0.005) * (e.attnBase + 0.3), 0, e.attnBase + 0.1);
+    d.screen = 'unlocked';
+    e.moment = { t0: G.t, until: G.t + windowLen(e), len: windowLen(e) };
+    if (G.phase === 0) { e.moment.until = 1e9; G.beat = 'samLeft'; notify('beat', 'samLeft'); }
+    if (G.rt - G.lastSlow > 3.5 || lvl('warning')) { G.slowUntil = G.rt + 0.7; G.lastSlow = G.rt; }
+    fx('unlock', d.x + 0.5, d.y + 0.5);
+  }
 
+  function missMoment(e) {
+    e.moment = null;
+    G.stats.missed++;
+    G.streak = 0;
+    const al = lvl('autolock');
+    const d = e.desk;
+    if (al) {
+      d.screen = 'locked';
+      fx('lock', d.x + 0.5, d.y + 0.5, { small: true });
+      float('Auto-locked', d.x + 0.5, d.y - 0.3, '#FFD9A8', 's');
+      if (al >= 2) hit(e, 5, 'autolock');
+      return;
+    }
+    e.res = Math.min(e.resMax, e.res + CFG.MISS_PEN);
+    if (G.phase >= 2) G.security = Math.max(0, G.security - 3);
+    d.screen = 'exposed';
+    float('Missed', d.x + 0.5, d.y - 0.3, '#FFB0C0', 'm');
+    fx('miss', d.x + 0.5, d.y + 0.5);
+  }
+
+  function catchMoment(e) {
+    const m = e.moment; if (!m) return false;
+    e.moment = null;
+    G.stats.caught++;
+    G.streak++; G.bestStreak = Math.max(G.bestStreak, G.streak);
+    e.desk.screen = 'locked';
+    fx('lock', e.desk.x + 0.5, e.desk.y + 0.5);
+    fx('catch', e.x, e.y);
+    bubble(e, 'phone', 1.2);
+    say(e, any(['Oops! Going back.', 'Good shout.', 'Ah, yes!', 'On it.']), G.phase < 2);
+    hit(e, CFG.DMG_MOMENT, 'catch');
+    ripple(e);
+    if (e.present && e.mode === 'walk' && e.act && e.act.type !== 'lockback') {
+      const resume = Object.assign({}, e.act);
+      if (resume.type === 'meeting') for (const mm of G.meetings) if (mm.att.includes(e.id) && G.t < mm.at + mm.dur - 8) e.meetDone[mm.i] = false;
+      goTo(e, { x: e.desk.sx, y: e.desk.sy }, { type: 'lockback', label: 'Going back to lock up', resume });
+    }
+    return true;
+  }
+
+  function ripple(e) {
+    const l = lvl('ripple'); if (!l) return;
+    const r = l === 1 ? 2.2 : 3;
+    fx('ripple', e.x, e.y, { r });
+    for (const o of G.people) if (o !== e && o.present && !o.habit && dist(o.x, o.y, e.x, e.y) <= r) hit(o, CFG.DMG_MOMENT * (l === 1 ? 0.5 : 0.8), 'ripple');
+  }
+
+  function reportPhish(e, src) {
+    if (!e.phish) return;
+    e.phish = null;
+    G.stats.reports++;
+    fx('report', e.desk.x + 0.5, e.desk.y + 0.5);
+    if (src === 'tap') {
+      G.streak++; G.bestStreak = Math.max(G.bestStreak, G.streak);
+      say(e, any(['Nice try. Reported.', 'That looks phishy.']), false);
+      hit(e, CFG.DMG_PHISH * (lvl('radar') ? 1.5 : 1), 'phish');
+      ripple(e);
+    } else {
+      float('Reported it', e.desk.x + 0.5, e.desk.y - 0.3, '#A8FFD9', 's');
+      if (!e.habit) hit(e, 10, 'phishSelf');
+    }
+  }
+  function clickPhish(e) {
+    e.phish = null;
+    G.stats.clicks++; G.streak = 0;
+    G.security = Math.max(0, G.security - 8);
+    if (!e.habit) e.res = Math.min(e.resMax, e.res + 10);
+    fx('click', e.desk.x + 0.5, e.desk.y + 0.5);
+    float('Clicked it!', e.desk.x + 0.5, e.desk.y - 0.3, '#FF8FA3', 'm');
+  }
+
+  // ---------------- threats ----------------
+  function phishWave() {
+    let n = 0;
+    const W = CFG.PHISH_WINDOW * (lvl('radar') ? 2 : 1);
+    for (const e of G.people) {
+      if (!e.present || !e.desk || e.phish) continue;
+      if (!(e.act && (e.act.type === 'desk' || e.mode === 'walk'))) continue;
+      if (!e.habit && n >= 8) continue;
+      e.phish = { t0: G.t, until: G.t + W + R() * 3, len: W, selfAt: e.habit ? G.t + rand(1, 3) : null };
+      if (!e.habit) n++;
+      fx('phishIn', e.desk.x + 0.5, e.desk.y + 0.5, { delay: R() * 0.6 });
+    }
+    G.slowUntil = G.rt + 1; G.lastSlow = G.rt;
+    notify('banner', 'Phishing wave!', { sub: 'Tap the red envelopes before anyone clicks', col: '#E8434F' });
+  }
+
+  function spawnStranger() {
+    const lift = any(G.map.lifts);
+    const s = { id: 's' + G.t, x: lift.x + 0.5, y: lift.y + 0.5, path: [], mode: 'walk', t0: G.t, walkPhase: 0, fx: 1, fy: 1, target: null };
+    G.strangers.push(s);
+    retarget(s);
+    notify('banner', 'A stranger is on the floor', { sub: 'Tap them when a confident colleague is nearby', col: '#FFB800' });
+  }
+  function retarget(s) {
+    const exposed = G.map.desks.filter((d) => d.screen === 'exposed' || (d.screen === 'unlocked' && d.owner != null));
+    let tgt;
+    if (exposed.length) { const d = exposed.sort((a, b) => dist(a.sx, a.sy, s.x, s.y) - dist(b.sx, b.sy, s.x, s.y))[0]; tgt = { x: d.sx, y: d.sy, desk: d }; }
+    else { const sp = any(G.map.spots.desks || G.map.spots.corridor); tgt = { x: sp.x, y: sp.y }; }
+    s.target = tgt;
+    s.path = OH.astar(G.map, Math.floor(s.x), Math.floor(s.y), tgt.x, tgt.y) || [];
+  }
+  function strangerLeave(s, why) {
+    s.mode = 'leave'; s.why = why;
+    const lift = any(G.map.lifts);
+    s.path = OH.astar(G.map, Math.floor(s.x), Math.floor(s.y), lift.x, lift.y) || [];
+  }
+  function challengers(s) {
+    const out = G.people.filter((p) => p.present && (p.habit || p.res <= 50) && dist(p.x, p.y, s.x, s.y) <= 4.5);
+    return out;
+  }
+  function challenge(s, by) {
+    G.stats.challenged++;
+    G.streak++;
+    fx('challenge', s.x, s.y);
+    float('Challenged!', s.x, s.y - 1.4, '#FFE14D', 'xl');
+    if (by) say(by, any(['Can I see your pass?', 'Who are you here to see?', 'Sorry, you need to sign in.']), true);
+    for (const o of G.people) if (o.present && !o.habit && dist(o.x, o.y, s.x, s.y) <= 4.5) hit(o, 12, 'challenge');
+    strangerLeave(s, 'challenged');
+    notify('banner', 'Stranger challenged', { sub: 'Confidence spreads', col: '#10B27C' });
+  }
+  function updateStrangers(dt) {
+    for (const s of G.strangers) {
+      let step = CFG.WALK * (s.mode === 'leave' ? 1.6 : 0.85) * dt;
+      while (step > 0 && s.path.length) {
+        const n = s.path[0], tx = n.x + 0.5, ty = n.y + 0.5, dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy);
+        if (d <= step) { s.x = tx; s.y = ty; step -= d; s.path.shift(); }
+        else { s.x += (dx / d) * step; s.y += (dy / d) * step; if (Math.abs(dx) > 0.01) s.fx = dx > 0 ? 1 : -1; s.fy = dy > 0.05 ? 1 : dy < -0.05 ? -1 : s.fy; step = 0; }
+      }
+      s.walkPhase += dt * 9;
+      if (s.mode === 'leave') { if (!s.path.length) s.gone = true; continue; }
+      // a colleague at Habit right beside them speaks up on their own
+      const brave = G.people.find((p) => p.present && p.habit && !p.isBoss && dist(p.x, p.y, s.x, s.y) < 1.4);
+      if (brave) { challenge(s, brave); continue; }
+      if (G.champ && G.champ.mode === 'stay' && dist(G.champ.x, G.champ.y, s.x, s.y) < 1.6) { challenge(s, null); continue; }
+      if (!s.path.length) {
+        if (s.target && s.target.desk && (s.target.desk.screen === 'exposed' || s.target.desk.screen === 'unlocked')) {
+          G.stats.breaches++; G.streak = 0;
+          G.security = Math.max(0, G.security - 20);
+          fx('click', s.x, s.y);
+          float('BREACH!', s.x, s.y - 1.4, '#FF5E7A', 'xl');
+          notify('banner', 'Breach!', { sub: 'A stranger got into an unlocked machine', col: '#E8434F' });
+          strangerLeave(s, 'breach');
+        } else if (G.t - s.t0 > 32) {
+          float('Gave up', s.x, s.y - 1.2, '#FFFFFF', 'm');
+          strangerLeave(s, 'gaveup');
+        } else retarget(s);
+      } else if (Math.floor(G.t) % 4 === 0 && s.target && !s.target.desk) {
+        const ex = G.map.desks.some((d) => d.screen === 'exposed');
+        if (ex) retarget(s);
+      }
+    }
+    G.strangers = G.strangers.filter((s) => !s.gone);
+  }
+
+  function spawnBoss() {
+    const S = OH.SLICE;
+    const desk = G.spareDesks.sort((a, b) => dist(a.sx, a.sy, 11, 5) - dist(b.sx, b.sy, 11, 5))[0];
+    const b = makePerson(G.people.length, 'sceptic', S.boss.res, rng(77), S, S.boss.name + ' (' + S.boss.role + ')');
+    b.first = S.boss.name; b.isBoss = true; b.dept = 'Sales'; b.desk = desk; desk.owner = b.id;
+    b.look = { skin: '#E8B896', hair: '#B8B2A6', style: 'short', top: '#1A1442', acc: 'glasses', legs: '#1A1442', tie: '#FFB800' };
+    b.leaveAt = 1046; b.hadLunch = true;
+    G.people.push(b); G.boss = b;
+    spawn(b);
+    notify('banner', 'The boss has arrived', { sub: S.boss.name + ', ' + S.boss.role + ', has never locked a screen', col: '#8C4BFF' });
+  }
+
+  function events() {
+    const t = G.t, S = G.S;
+    for (const w of G.waves) {
+      if (!w.warned && t >= w.at - 15) { w.warned = true; notify('warn', 'IT alert: a phishing wave is expected at ' + fmtTime(w.at) + '.'); }
+      if (!w.fired && t >= w.at) { w.fired = true; phishWave(); }
+    }
+    for (const s of G.strangerTimes) if (!s.fired && t >= s.at) { s.fired = true; spawnStranger(); }
+    if (!G.bossFired && t >= S.boss.at) { G.bossFired = true; spawnBoss(); }
+    if (t >= G.nextCall && t < S.end - 30) {
+      G.nextCall = t + rand(16, 28);
+      const cand = G.people.filter((e) => e.present && !e.habit && !e.ringing && e.act && e.act.type === 'desk' && e.mode === 'do');
+      if (cand.length) {
+        const e = any(cand);
+        const block = lvl('filter') === 1 ? 0.7 : lvl('filter') >= 2 ? 1 : 0;
+        if (chance(block)) { G.stats.blocked++; float('Call blocked', e.desk.x + 0.5, e.desk.y - 0.3, '#FFD9A8', 's'); }
+        else { e.ringing = { until: t + 10 }; G.stats.calls++; }
+      }
+    }
+    if (lvl('nomeet')) for (const m of G.meetings) if (m.at < 780 && t < m.at - 5) m.cancelled = true;
+  }
+
+  // ---------------- per-person ----------------
+  function arrive(e) {
+    const a = e.act;
+    e.mode = 'do'; a.startedAt = G.t;
+    if (a.type === 'exit') {
+      e.present = false; e.mode = 'out'; release(e); e.lastExit = a.why;
+      if (a.why === 'home') { e.gone = true; return; }
+      e.returnAt = G.t + a.outFor; return;
+    }
+    if (a.type === 'lockback') { resumeAct(e, a.resume || {}); return; }
+    a.until = a.type === 'meeting' ? a.untilAbs : G.t + (a.dur || 5);
+    if (a.type === 'desk') {
+      e.rushing = false;
+      e.desk.screen = 'active';
+      e.moment = null;
+    }
+    if (a.type === 'meeting') e.rushing = false;
+  }
+
+  function updatePerson(e, dt) {
+    if (e.mode === 'out') { if (!e.gone && G.t >= e.returnAt && G.t < G.S.end - 2) spawn(e); return; }
+    if (e.moment && G.t > e.moment.until) missMoment(e);
+    if (e.phish) {
+      if (e.phish.selfAt && G.t >= e.phish.selfAt) reportPhish(e, 'self');
+      else if (G.t > e.phish.until) clickPhish(e);
+      else if (!e.habit) {
+        const thr = lvl('radar') >= 2 ? 70 : 35, p = (lvl('radar') >= 2 ? 0.3 : 0.1) * dt;
+        if (e.res < thr && chance(p)) reportPhish(e, 'self');
+      }
+    }
+    if (e.ringing && G.t > e.ringing.until) { e.ringing = null; e.rushing = true; e.res = Math.min(e.resMax, e.res + 5); float('Took the call', e.x, e.y - 1.2, '#FFD9A8', 's'); }
     if (e.mode === 'walk') {
       let step = CFG.WALK * (e.rushing ? CFG.RUSH : 1) * dt;
       while (step > 0 && e.path.length) {
-        const n = e.path[0];
-        const tx = n.x + 0.5, ty = n.y + 0.5;
-        const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
-        if (d <= step) {
-          e.x = tx; e.y = ty; step -= d; e.path.shift();
-          if (G.map.ch(n.x, n.y) === 'G' && G.L.moments.includes('gate')) gateMoment(e, n.x, n.y);
-        } else {
-          e.x += (dx / d) * step; e.y += (dy / d) * step;
-          if (Math.abs(dx) > 0.01) e.fx = dx > 0 ? 1 : -1;
-          e.fy = dy > 0.05 ? 1 : dy < -0.05 ? -1 : e.fy;
-          step = 0;
-        }
+        const n = e.path[0], tx = n.x + 0.5, ty = n.y + 0.5, dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
+        if (d <= step) { e.x = tx; e.y = ty; step -= d; e.path.shift(); }
+        else { e.x += (dx / d) * step; e.y += (dy / d) * step; if (Math.abs(dx) > 0.01) e.fx = dx > 0 ? 1 : -1; e.fy = dy > 0.05 ? 1 : dy < -0.05 ? -1 : e.fy; step = 0; }
       }
       e.walkPhase += dt * 9;
       if (!e.path.length) arrive(e);
@@ -506,521 +624,226 @@
     if (e.mode === 'do' && e.act) {
       const a = e.act;
       if (a.type === 'desk') {
-        e.fy = e.desk.side > 0 ? -1 : 1; // face the desk
-        if (e.phish && Math.random() < dt * 0.15) resolvePhish(e, false);
-        const m = dueMeeting(e);
-        const lunchDue = !e.hadLunch && G.t >= e.lunchAt;
-        if (G.t >= a.until || m || lunchDue || (G.t >= e.leaveAt && !a.label.startsWith('Packing'))) {
-          if (m) e.rushing = G.t > m.at - 2;
+        e.fy = e.desk.side > 0 ? -1 : 1;
+        if (G.phase === 0) { if (G.t >= a.until) finishAct(e); return; }
+        const m = dueMeeting(e), lunch = !e.isBoss && !e.hadLunch && G.t >= e.lunchAt && G.phase >= 2;
+        if (G.t >= a.until || m || lunch || (G.phase >= 2 && G.t >= e.leaveAt && !String(a.label).startsWith('Packing'))) {
+          if (m) e.rushing = G.t > m.at - 2 && !(lvl('nomeet') >= 2);
           finishAct(e);
         }
-      } else if (a.until != null && G.t >= a.until) {
-        finishAct(e);
-      } else if (a.type !== 'meeting' && dueMeeting(e)) {
-        finishAct(e);
-      } else if (a.until == null) {
-        plan(e);
-      }
+      } else if (a.until != null && G.t >= a.until) finishAct(e);
+      else if (a.type !== 'meeting' && dueMeeting(e)) finishAct(e);
+      else if (a.until == null) plan(e);
     }
   }
-
-  // ---------------- Interventions ----------------
-  Sim.canUse = function (tool) {
-    if (!G || G.over) return { ok: false, why: '' };
-    const T = CFG.TOOLS[tool];
-    if (!G.L.tools.includes(tool)) return { ok: false, why: 'locked' };
-    if (G.t < G.cd[tool]) return { ok: false, why: 'cooldown' };
-    if (G.budget < T.cost) return { ok: false, why: 'budget' };
-    return { ok: true };
-  };
-  Sim.cdLeft = (tool) => Math.max(0, G.cd[tool] - G.t);
-
-  function newLog(tool, x, y, extra) {
-    const l = Object.assign({ id: G.seq++, tool, t: G.t, x, y, zone: G.map.zoneAt(x, y), touched: new Set(), advanced: new Set(),
-      fatigueAt: G.fatigue, trustAt: G.trust }, extra || {});
-    G.log.push(l);
-    return l;
-  }
-  function spend(tool) {
-    const T = CFG.TOOLS[tool];
-    G.budget -= T.cost; G.stats.spent += T.cost;
-    G.cd[tool] = G.t + T.cd;
+  function finishAct(e) {
+    if (e.act && e.act.type === 'desk') leaveDesk(e);
+    plan(e);
   }
 
-  Sim.broadcast = function (wx, wy) {
-    const c = Sim.canUse('broadcast'); if (!c.ok) return c;
-    spend('broadcast');
-    const log = newLog('broadcast', wx, wy, { reached: 0, read: 0, skimmed: 0, out: 0, lunch: G.t > 715 && G.t < 815 });
-    G.stats.broadcasts++;
-    const recent = G.log.filter((l) => l.tool === 'broadcast' && l !== log && G.t - l.t < 110).length;
-    if (recent) { G.trust -= 5; log.spam = true; notify('warn', 'Two broadcasts close together. Trust dipped.'); }
-    if (G.fatigue > 50) { G.trust -= 4; log.tired = true; }
-    G.fatigue = Math.min(100, G.fatigue + 24);
-    fx('ring', wx, wy, { dur: 2.6 });
-    for (const e of G.people) {
-      if (!e.present) { log.out++; continue; }
-      const d = dist(wx, wy, e.x, e.y);
-      G.pending.push({ at: G.t + d / CFG.RING_SPEED, fn: () => broadcastHit(e, log) });
-    }
-    return { ok: true };
-  };
-  function broadcastHit(e, log) {
-    if (!e.present) { log.out++; return; }
-    log.reached++;
-    const rec = recept(e, 'broadcast');
-    const inMeet = e.act && e.act.type === 'meeting';
-    if (e.busy > 0.74 || inMeet) {
-      log.skimmed++;
-      bubble(e, 'skim', 1.6);
-      influence(e, 0.12 * rec, 2, log);
-      e.attn = Math.max(0, e.attn - 0.08);
-      if (chance(0.25)) say(e, any(OH.LINES.bcSkim));
-    } else {
-      log.read++;
-      bubble(e, 'mail', 1.6);
-      if (e.state === 0 && rec > 0.18) { e.prog = 0.95; }
-      influence(e, 0.62 * rec, 2, log);
-      e.attn = Math.max(0, e.attn - 0.18);
-      if (chance(0.25)) say(e, any(e.ak === 'sceptic' ? OH.LINES.bcSceptic : OH.LINES.bcRead));
-    }
-  }
-
-  Sim.poster = function (wx, wy) {
-    const c = Sim.canUse('poster'); if (!c.ok) return c;
-    let tx = Math.floor(wx), ty = Math.floor(wy);
-    if (!G.map.isWalk(tx, ty) || 'LGE'.includes(G.map.ch(tx, ty))) {
-      // snap to nearest walkable tile
-      let best = null, bd = 9;
-      for (let y = ty - 2; y <= ty + 2; y++) for (let x = tx - 2; x <= tx + 2; x++) {
-        if (G.map.isWalk(x, y) && !'LGE'.includes(G.map.ch(x, y))) {
-          const d = dist(x + 0.5, y + 0.5, wx, wy); if (d < bd) { bd = d; best = { x, y }; }
-        }
-      }
-      if (!best) return { ok: false, why: 'spot' };
-      tx = best.x; ty = best.y;
-    }
-    spend('poster');
-    G.stats.posters++;
-    const zone = G.map.zoneAt(tx, ty);
-    const T = CFG.TOOLS.poster;
-    const log = newLog('poster', tx + 0.5, ty + 0.5, { noticed: 0, reminded: 0 });
-    const po = { id: G.nextPosterId++, x: tx, y: ty, zone, t0: G.t, radius: T.radius, rel: G.L.relevance[zone] || 0.8,
-      vis: (OH.ZONES[zone] || {}).vis || 1, novelty: 1, clutter: 1, log, born: G.rt };
-    G.posters.push(po);
-    if (G.posters.length > T.max) {
-      const old = G.posters.shift();
-      fx('poof', old.x + 0.5, old.y + 0.5);
-      notify('info', 'Oldest poster taken down. Only ' + T.max + ' fit before it gets cluttered.');
-    }
-    G.fatigue = Math.min(100, G.fatigue + 4 + (G.posters.length > 2 ? 5 : 0));
-    if (G.posters.length > 3) G.trust -= 1;
-    fx('drop', tx + 0.5, ty + 0.5);
-    return { ok: true };
-  };
-
-  Sim.champion = function (wx, wy) {
-    const c = Sim.canUse('champion'); if (!c.ok) return c;
-    let tx = Math.floor(wx), ty = Math.floor(wy);
-    if (!G.map.isWalk(tx, ty)) {
-      let best = null, bd = 9;
-      for (let y = ty - 2; y <= ty + 2; y++) for (let x = tx - 2; x <= tx + 2; x++)
-        if (G.map.isWalk(x, y)) { const d = dist(x + 0.5, y + 0.5, wx, wy); if (d < bd) { bd = d; best = { x, y }; } }
-      if (!best) return { ok: false, why: 'spot' };
-      tx = best.x; ty = best.y;
-    }
-    spend('champion');
-    G.stats.champs++;
-    const T = CFG.TOOLS.champion;
-    const lift = any(G.map.lifts);
-    const path = OH.astar(G.map, lift.x, lift.y, tx, ty) || [];
-    const log = newLog('champion', tx + 0.5, ty + 0.5, { secondary: new Set() });
-    G.champ = { x: lift.x + 0.5, y: lift.y + 0.5, path, mode: 'walk', tx, ty, until: 0, dur: T.dur, radius: T.radius,
-      zone: G.map.zoneAt(tx, ty), log, walkPhase: 0, fx: 1, fy: 1, sayT: 0 };
-    G.trust = Math.min(100, G.trust + 1.5);
-    fx('spark', lift.x + 0.5, lift.y + 0.5);
-    return { ok: true };
-  };
-
-  Sim.nudge = function (e) {
-    const c = Sim.canUse('nudge'); if (!c.ok) return c;
-    if (!e || !e.present) return { ok: false, why: 'absent' };
-    spend('nudge');
-    G.stats.nudges++;
-    const log = newLog('nudge', e.x, e.y, { who: e.name, result: '' });
-    G.fatigue = Math.min(100, G.fatigue + 2.5);
-    e.attn = Math.max(0, e.attn - 0.1);
-    e.nudges = e.nudges.filter((t) => G.t - t < 90);
-    const nag = e.nudges.length >= 2;
-    e.nudges.push(G.t);
-    const rec = recept(e, 'nudge') * (nag ? 0.3 : 1);
-    bubble(e, 'phone', 1.6);
-    fx('buzz', e.x, e.y);
-    if (nag) { G.trust -= 2; log.nag = true; say(e, any(OH.LINES.nudgeNag), true); }
-    const a = e.act || {};
-    if (a.type === 'meeting' && e.mode === 'do') {
-      G.trust -= 1.5; log.result = 'muted';
-      float('Muted: in a meeting', e.x, e.y - 1.3, '#C2185B');
-      return { ok: true };
-    }
-    const M = G.L.moments;
-    // context: just walked away from an open screen
-    if (M.includes('leaveDesk') && e.desk && e.desk.screen === 'unlocked' && !(a.type === 'desk' && e.mode === 'do') && G.t - e.desk.unlockedAt < 14) {
-      const p = clamp(0.45 + rec * 0.9 - (e.rushing ? 0.25 : 0), 0.15, 0.96);
-      if (Math.random() < p) {
-        log.result = 'context';
-        float('Going back to lock it', e.x, e.y - 1.3, '#0B7A55');
-        say(e, any(OH.LINES.nudgeOk), true);
-        influence(e, 0.3 * rec + 0.15, 3, log);
-        const resume = Object.assign({}, a);
-        if (resume.type === 'meeting') {
-          for (const m of G.meetings) if (m.att.includes(e.id) && G.t < m.at + m.dur - 8) e.meetDone[m.i] = false;
-        }
-        e.rushing = resume.type === 'meeting';
-        goTo(e, { x: e.desk.sx, y: e.desk.sy }, { type: 'lockback', label: 'Going back to lock screen', resume });
-        return { ok: true };
-      }
-      log.result = 'bounced';
-      say(e, e.rushing ? 'Too late, sorry!' : any(OH.LINES.nudgeNo), true);
-      influence(e, 0.08 * rec, 3, log);
-      return { ok: true };
-    }
-    // context: phishing email waiting
-    if (M.includes('phish') && e.phish) {
-      log.result = 'context';
-      if (a.type === 'desk' && e.mode === 'do') { float('Checking it carefully', e.x, e.y - 1.3, '#0B7A55'); resolvePhish(e, true); }
-      else { e.phishAlert = true; float('Will check it first', e.x, e.y - 1.3, '#0B7A55'); }
-      influence(e, 0.45 * rec + 0.1, 3, log);
-      return { ok: true };
-    }
-    // context: walking towards the gates
-    if (M.includes('gate') && e.mode === 'walk' && e.path.slice(0, 7).some((n) => G.map.ch(n.x, n.y) === 'G')) {
-      log.result = 'context';
-      e.reminderUntil = G.t + 8; e.reminderBoost = 0.42;
-      float('Pass ready', e.x, e.y - 1.3, '#0B7A55');
-      say(e, any(OH.LINES.nudgeOk));
-      influence(e, 0.6 * rec + 0.3, 3, log);
-      return { ok: true };
-    }
-    if (e.busy > 0.78 && Math.random() < 0.7) {
-      log.result = 'bounced';
-      G.trust -= 0.6;
-      float('Too busy', e.x, e.y - 1.3, '#C2185B');
-      say(e, any(OH.LINES.nudgeNo));
-      influence(e, 0.04 * rec, 3, log);
-      return { ok: true };
-    }
-    log.result = 'landed';
-    e.reminderUntil = G.t + 30; e.reminderBoost = 0.28;
-    influence(e, 0.42 * rec, 3, log);
-    float('Got it', e.x, e.y - 1.3, '#0B7A55');
-    return { ok: true };
-  };
-
-  Sim.recognise = function (e) {
-    const c = Sim.canUse('recognition'); if (!c.ok) return c;
-    if (!e || !e.present) return { ok: false, why: 'absent' };
-    if (!(e.lastResult === 'ok' && G.t - e.lastSuccessAt <= 75)) return { ok: false, why: 'notyet' };
-    spend('recognition');
-    G.stats.recogs++;
-    const log = newLog('recognition', e.x, e.y, { who: e.name, near: 0 });
-    const rec = recept(e, 'recognition');
-    const rep = Math.pow(0.5, e.recognised);
-    e.recognised++;
-    influence(e, 0.75 * rec * rep + 0.1, 4, log);
-    e.trust = Math.min(1, e.trust + 0.08);
-    G.trust = Math.min(100, G.trust + (e.recognised === 1 ? 2.5 : 0.5));
-    fx('confetti', e.x, e.y);
-    bubble(e, 'star', 2);
-    say(e, any(OH.LINES.recog), true);
-    for (const o of G.people) {
-      if (o === e || !o.present) continue;
-      if (dist(o.x, o.y, e.x, e.y) <= 3.4) {
-        log.near++;
-        bubble(o, 'clap', 1.6);
-        influence(o, 0.3 * recept(o, 'recognition') * (o.state < e.state ? 1 : 0.4), 3, log);
-      }
-    }
-    return { ok: true };
-  };
-
-  // ---------------- Ambient systems ----------------
+  // ---------------- ambient influence ----------------
   function socialTick() {
     const ppl = G.people.filter((p) => p.present);
-    // posters
-    for (const po of G.posters) {
-      const age = G.t - po.t0;
-      po.novelty = 1 - 0.6 * Math.min(1, age / 200);
-      po.clutter = G.posters.length > 2 ? Math.pow(0.75, G.posters.length - 2) : 1;
+    const c = G.champ;
+    if (c && c.mode === 'stay') {
+      let near = null, nd = 99;
       for (const e of ppl) {
-        if (e.act && e.act.type === 'meeting' && po.zone !== 'meeting') continue;
-        if (dist(e.x, e.y, po.x + 0.5, po.y + 0.5) > po.radius) continue;
-        if (G.t - (e.seen[po.id] || -999) < 45) continue;
-        if (Math.random() > 0.45 * po.vis * (0.5 + e.attn)) continue;
-        e.seen[po.id] = G.t;
-        po.log.noticed++;
-        const amt = 0.4 * recept(e, 'poster') * po.rel * po.novelty * po.clutter;
-        const adv = influence(e, amt, po.rel >= 1.2 ? 3 : 2, po.log);
-        bubble(e, 'eye', 1.4);
-        e.attn = Math.max(0, e.attn - 0.02);
-        if (adv && chance(0.4)) say(e, any(OH.LINES.poster));
+        if (e.habit) continue;
+        const d = dist(e.x, e.y, c.x, c.y);
+        if (d <= c.radius) { hit(e, c.rate, 'champion'); if (d < nd) { nd = d; near = e; } }
       }
+      if (near && G.rt - c.sayT > 3) { c.sayT = G.rt; c.say = { text: any(['Got a sec?', 'Quick tip...', 'Here is a trick.', 'Win + L. Easy.']), t0: G.rt, dur: 2 }; bubble(near, 'chat', 1.4); }
     }
-    // champion
-    const ch = G.champ;
-    if (ch && ch.mode === 'stay') {
-      const soc = (OH.ZONES[ch.zone] || {}).social || 1;
-      let closest = null, cd = 99;
-      for (const e of ppl) {
-        if (e.act && e.act.type === 'meeting' && ch.zone !== 'meeting') continue;
-        const d = dist(e.x, e.y, ch.x, ch.y);
-        if (d > ch.radius) continue;
-        if (d < cd) { cd = d; closest = e; }
-        const adv = influence(e, 0.1 * recept(e, 'champion') * soc, 3, ch.log);
-        if (adv && e.infl > 0.6) { e.advocateUntil = G.t + 60; ch.log.secondary.add(e.id); }
-      }
-      if (closest && G.rt - ch.sayT > 3.5) {
-        ch.sayT = G.rt; ch.chatWith = closest.id;
-        ch.say = { text: any(OH.LINES.champ), t0: G.rt, dur: 2 };
-        bubble(closest, 'chat', 1.5);
-      }
+    const pl = lvl('peers');
+    if (pl) for (const h of ppl) {
+      if (!h.habit || h.isBoss) continue;
+      for (const e of ppl) if (!e.habit && e !== h && dist(e.x, e.y, h.x, h.y) <= 2.2) hit(e, pl === 1 ? 0.35 : 0.7, 'peers');
     }
-    // colleagues
+    for (const p of G.posters) for (const e of ppl) if (!e.habit && dist(e.x, e.y, p.x + 0.5, p.y + 0.5) <= p.radius) hit(e, 0.7, 'poster');
+    const b = G.boss;
+    if (b && b.present && !b.habit) for (const e of ppl) if (e !== b && !e.habit && dist(e.x, e.y, b.x, b.y) <= 3) e.res = Math.min(e.resMax, e.res + 0.4);
+    // chatter
     for (const e of ppl) {
-      if (e.mode !== 'do' || !e.act || e.act.type === 'meeting' || e.act.type === 'desk') continue;
-      for (const o of ppl) {
-        if (o === e || o.mode !== 'do') continue;
-        const d = dist(e.x, e.y, o.x, o.y);
-        if (d > 2.2) continue;
-        if (G.rt > e.chatUntil && chance(0.25 * e.social)) { e.chatUntil = G.rt + 2.5; bubble(e, 'chat', 1.5); }
-        const adv = o.advocateUntil > G.t;
-        if (o.state >= 3 && (Sim.adopted(o) || adv) && e.state < o.state) {
-          const zs = (OH.ZONES[G.map.zoneAt(e.x, e.y)] || {}).social || 1;
-          const amt = 0.05 * o.infl * (adv ? 1.8 : 1) * recept(e, 'champion') * zs;
-          const before = e.state;
-          influence(e, amt, o.state >= 4 || adv ? 3 : 2, 'peer');
-          if (e.state > before) { G.stats.peerAdv++; G.stats.peerSet.add(e.id); if (chance(0.5)) say(e, any(OH.LINES.peer)); }
-        }
-      }
+      if (e.mode !== 'do' || !e.act || e.act.type === 'desk' || e.act.type === 'meeting') continue;
+      if (G.rt > e.chatUntil && chance(0.2 * e.social)) { e.chatUntil = G.rt + 2.5; bubble(e, 'chat', 1.4); }
     }
   }
-
   function updateChampion(dt) {
-    const c = G.champ; if (!c) return;
-    if (c.mode === 'walk' || c.mode === 'leave') {
-      let step = 1.9 * dt;
-      while (step > 0 && c.path.length) {
-        const n = c.path[0]; const tx = n.x + 0.5, ty = n.y + 0.5;
-        const dx = tx - c.x, dy = ty - c.y, d = Math.hypot(dx, dy);
-        if (d <= step) { c.x = tx; c.y = ty; step -= d; c.path.shift(); }
-        else { c.x += (dx / d) * step; c.y += (dy / d) * step; if (Math.abs(dx) > 0.01) c.fx = dx > 0 ? 1 : -1; c.fy = dy > 0.05 ? 1 : dy < -0.05 ? -1 : c.fy; step = 0; }
-      }
-      c.walkPhase += dt * 9;
-      if (!c.path.length) {
-        if (c.mode === 'walk') { c.mode = 'stay'; c.until = G.t + c.dur; c.stayT0 = G.rt; fx('ripple', c.x, c.y); }
-        else { G.champ = null; }
-      }
-    } else if (c.mode === 'stay') {
-      if (G.t >= c.until || G.t >= G.L.end - 3) {
-        const lift = any(G.map.lifts);
-        c.path = OH.astar(G.map, Math.floor(c.x), Math.floor(c.y), lift.x, lift.y) || [];
-        c.mode = 'leave';
-      }
+    const c = G.champ; if (!c || c.mode !== 'walk') return;
+    let step = 1.6 * dt;
+    while (step > 0 && c.path.length) {
+      const n = c.path[0], tx = n.x + 0.5, ty = n.y + 0.5, dx = tx - c.x, dy = ty - c.y, d = Math.hypot(dx, dy);
+      if (d <= step) { c.x = tx; c.y = ty; step -= d; c.path.shift(); }
+      else { c.x += (dx / d) * step; c.y += (dy / d) * step; if (Math.abs(dx) > 0.01) c.fx = dx > 0 ? 1 : -1; c.fy = dy > 0.05 ? 1 : dy < -0.05 ? -1 : c.fy; step = 0; }
     }
+    c.walkPhase += dt * 9;
+    if (!c.path.length) { c.mode = 'stay'; fx('ripple', c.x, c.y, { r: c.radius }); }
   }
 
-  function events() {
-    const t = G.t;
-    for (const w of G.waves) {
-      if (!w.warned && t >= w.at - 14) { w.warned = true; notify('wave', 'IT alert: a phishing wave is expected at ' + fmtTime(w.at) + '.', { at: w.at }); }
-      if (!w.fired && t >= w.at) {
-        w.fired = true;
-        let n = 0;
-        for (const e of G.people) {
-          if (!e.present || !e.desk || e.phish) continue;
-          if (Math.random() < w.share) { e.phish = { at: t, exp: t + 60 }; n++; G.stats.phishSent++; fx('phishIn', e.desk.x + 0.5, e.desk.y + 0.5); }
-        }
-        notify('wave', 'Phishing wave landed in ' + n + ' inboxes.', { landed: true });
-      }
-    }
-    if (G.L.phishTrickle && t >= G.nextTrickle) {
-      G.nextTrickle = t + G.L.phishTrickle * (0.6 + Math.random() * 0.8);
-      const cand = G.people.filter((e) => e.present && e.desk && !e.phish && e.act && e.act.type === 'desk');
-      if (cand.length && G.waves.some((w) => w.warned) ) {
-        const e = any(cand); e.phish = { at: t, exp: t + 60 }; G.stats.phishSent++; fx('phishIn', e.desk.x + 0.5, e.desk.y + 0.5);
-      }
-    }
-    for (const e of G.people) {
-      if (!e.phish) continue;
-      if (e.gone) e.phish = null;
-      else if (t > e.phish.exp) { e.phish = null; momentResult(e, 'phish', false, true); }
-    }
-    for (const m of G.meetings) if (!m.started && t >= m.at - 6) { m.started = true; }
-  }
-
+  // ---------------- tick ----------------
   function tick(dt) {
     G.t += dt;
-    events();
-    if (G.pending.length) {
-      const due = G.pending.filter((p) => p.at <= G.t);
-      if (due.length) { G.pending = G.pending.filter((p) => p.at > G.t); due.forEach((p) => p.fn()); }
+    if (G.phase >= 2) events();
+    if (Sim.pending.length) {
+      const due = Sim.pending.filter((p) => p.at <= G.t);
+      if (due.length) { Sim.pending = Sim.pending.filter((p) => p.at > G.t); due.forEach((p) => p.fn()); }
     }
     for (const e of G.people) updatePerson(e, dt);
     updateChampion(dt);
+    updateStrangers(dt);
     G.socialAcc += dt;
     while (G.socialAcc >= 1) { G.socialAcc -= 1; socialTick(); }
-    G.fatigue = Math.max(0, G.fatigue - dt * 0.11);
-    G.fatiguePeak = Math.max(G.fatiguePeak, G.fatigue);
-    if (G.trust < G.L.trust) G.trust += dt * 0.008;
-    G.trust = clamp(G.trust, 0, 100);
-    const pres = G.people.filter((p) => p.present);
-    if (pres.length) G.attention = (pres.reduce((s, p) => s + p.attn, 0) / pres.length) * 100;
-    const ac = Sim.adoptCount();
-    if (!G.targetHit && ac / G.people.length >= G.L.target) { G.targetHit = true; notify('target', 'Target reached! Keep it there until ' + fmtTime(G.L.end) + '.'); }
-    if (Math.floor(G.t) % 15 === 0 && (!G.stats.adoptHistory.length || G.stats.adoptHistory[G.stats.adoptHistory.length - 1].t !== Math.floor(G.t)))
-      G.stats.adoptHistory.push({ t: Math.floor(G.t), v: ac });
-    if (G.t >= G.L.end) finish();
+    G.trust = Math.min(100, G.trust + dt * 0.05);
+    if (G.phase >= 2 && G.security <= 0) return finish('breach');
+    if (G.phase >= 2 && G.t >= G.S.end) return finish('time');
   }
 
   Sim.update = function (dtReal) {
     if (!G || G.over) return;
-    if (G.paused || G.hold) return;
+    if (G.paused || G.hold || G.pendingPick) return;
     G.rt += dtReal;
-    let gm = (dtReal / G.L.secPerGmin) * G.speed;
+    let slow = G.rt < G.slowUntil ? 0.3 : 1;
+    if (G.phase === 0 && G.people[0].moment) slow = 0.2;
+    let gm = (dtReal / CFG.SEC_PER_GMIN) * G.speed * slow;
     gm = Math.min(gm, 6);
-    while (gm > 0 && !G.over) { const s = Math.min(0.25, gm); tick(s); gm -= s; }
+    while (gm > 0 && !G.over && !G.pendingPick) { const s = Math.min(0.25, gm); tick(s); gm -= s; }
   };
-  Sim.realTick = function (dtReal) { if (G && (G.paused || G.hold)) { /* effects stay frozen */ } };
+  Sim.frame = function (dtReal) {
+    if (!G) return;
+    const k = Math.min(1, dtReal * 2.2);
+    for (const p of ['x', 'y', 'w', 'h']) G.cam[p] += (G.camT[p] - G.cam[p]) * k;
+  };
 
-  // ---------------- End of day ----------------
-  function finish() {
+  // ---------------- phases ----------------
+  Sim.beginPhase1 = function () {
+    G.phase = 1; G.beat = 'pod'; G.camT = CAMS[1];
+    G.people.slice(1, 6).forEach((e, i) => { e.returnAt = G.t + 1 + i * 2.5; e.mode = 'out'; });
+  };
+  Sim.beginPhase2 = function () {
+    G.phase = 2; G.beat = 'day'; G.camT = CAMS[2];
+    G.t = Math.max(G.t, G.S.dayStart);
+    G.people.slice(6).forEach((e) => { e.returnAt = Math.max(G.t + 0.5, e.arriveAt - G.S.dayStart + G.t); e.mode = 'out'; });
+    for (const e of G.people.slice(0, 6)) if (e.leaveAt < G.t + 400) e.leaveAt = Math.max(e.leaveAt, 1008);
+  };
+
+  // ---------------- taps ----------------
+  // What a tap at a world point would act on, most useful first
+  Sim.targetAt = function (wx, wy, radius) {
+    const cands = [];
+    for (const s of G.strangers) if (s.mode === 'walk') cands.push({ kind: 'stranger', s, d: dist(s.x, s.y - 0.15, wx, wy) });
+    for (const e of G.people) {
+      if (e.habit) continue;
+      if (e.moment) {
+        if (e.present) cands.push({ kind: 'moment', e, d: dist(e.x, e.y - 0.15, wx, wy) });
+        cands.push({ kind: 'moment', e, d: dist(e.desk.x + 0.5, e.desk.y + 0.5, wx, wy) });
+      }
+      if (e.phish) {
+        cands.push({ kind: 'phish', e, d: dist(e.desk.x + 0.8, e.desk.y + 0.1, wx, wy) });
+        if (e.present) cands.push({ kind: 'phish', e, d: dist(e.x, e.y - 0.15, wx, wy) });
+      }
+      if (e.ringing && e.present) cands.push({ kind: 'call', e, d: Math.min(dist(e.x, e.y - 0.15, wx, wy), dist(e.desk.x + 0.5, e.desk.y + 0.5, wx, wy)) });
+    }
+    const act = cands.filter((c) => c.d <= radius).sort((a, b) => a.d - b.d);
+    if (act.length) return act[0];
+    let best = null, bd = 0.75;
+    for (const e of G.people) if (e.present) { const d = dist(e.x, e.y - 0.15, wx, wy); if (d < bd) { bd = d; best = e; } }
+    return best ? { kind: 'person', e: best } : null;
+  };
+
+  Sim.tap = function (wx, wy, radius) {
+    if (!G || G.over || G.paused || G.hold || G.pendingPick) return null;
+    const tg = Sim.targetAt(wx, wy, radius);
+    if (!tg) return { kind: 'none' };
+    if (tg.kind === 'moment') { catchMoment(tg.e); return tg; }
+    if (tg.kind === 'phish') { reportPhish(tg.e, 'tap'); return tg; }
+    if (tg.kind === 'call') {
+      tg.e.ringing = null; G.stats.blocked++;
+      float('Call blocked', tg.e.x, tg.e.y - 1.2, '#FFD9A8', 'm');
+      hit(tg.e, 5, 'call');
+      return tg;
+    }
+    if (tg.kind === 'stranger') {
+      const ch = challengers(tg.s);
+      const champNear = G.champ && G.champ.mode === 'stay' && dist(G.champ.x, G.champ.y, tg.s.x, tg.s.y) <= 4.5;
+      if (ch.length || champNear) { challenge(tg.s, ch.sort((a, b) => dist(a.x, a.y, tg.s.x, tg.s.y) - dist(b.x, b.y, tg.s.x, tg.s.y))[0]); tg.ok = true; }
+      else { float('Nobody nearby feels confident', tg.s.x, tg.s.y - 1.3, '#FFE14D', 'm'); fx('ring', tg.s.x, tg.s.y, { dur: 0.6, col: '255,225,77', small: true }); tg.ok = false; }
+      return tg;
+    }
+    // a person with nothing to catch
+    const e = tg.e;
+    if (e.act && e.act.type === 'meeting' && e.mode === 'do') {
+      G.trust = Math.max(0, G.trust - 5);
+      float('In a meeting!', e.x, e.y - 1.2, '#FFB0C0', 'm');
+      tg.kind = 'annoy';
+    } else if (G.rt - G.lastIdle < 2.5) {
+      G.trust = Math.max(0, G.trust - 3);
+      float('Too many pings', e.x, e.y - 1.2, '#FFB0C0', 'm');
+      tg.kind = 'annoy';
+    } else {
+      float(e.habit ? 'Already locking up' : 'Nothing to catch yet', e.x, e.y - 1.2, '#FFFFFF', 's');
+    }
+    G.lastIdle = G.rt;
+    return tg;
+  };
+
+  // Presenter skip: move the story on
+  Sim.skip = function () {
+    if (!G || G.over) return;
+    if (G.phase === 0) { const s = G.people[0]; if (!s.moment) { s.act.until = G.t; tick(0.25); } if (s.moment) catchMoment(s); return; }
+    if (G.phase === 1) { if (!G.pendingPick) { G.meter = Math.max(G.meter, Sim.threshold()); checkPick(); } return; }
+    const times = [];
+    G.waves.forEach((w) => !w.fired && times.push(w.at));
+    G.strangerTimes.forEach((s) => !s.fired && times.push(s.at));
+    if (!G.bossFired) times.push(G.S.boss.at);
+    times.push(G.S.end);
+    const to = Math.min(...times) - 1;
+    while (G.t < to && !G.over && !G.pendingPick) tick(0.25);
+  };
+
+  // ---------------- end ----------------
+  function finish(why) {
     if (G.over) return;
-    G.over = true;
-    G.t = G.L.end;
-    const L = G.L, P = G.people, n = P.length;
-    const adopted = P.filter(Sim.adopted).length;
-    const pct = adopted / n;
-    const influenced = P.filter((p) => p.maxState > p.startState).length;
-    const aware = P.filter((p) => p.state >= 1).length / n;
-    const dist5 = [0, 0, 0, 0, 0]; P.forEach((p) => dist5[p.state]++);
-    let outcome = pct >= L.target ? 'win' : pct >= L.target - 0.2 ? 'partial' : 'lose';
+    G.over = true; G.why = why;
+    const staff = Sim.staff();
+    const habits = Sim.habitCount();
+    const goal = CFG.GOAL;
+    let outcome = why === 'breach' ? 'lose' : habits >= goal ? 'win' : habits >= goal - 3 ? 'partial' : 'lose';
     let stars = outcome === 'win' ? 2 : outcome === 'partial' ? 1 : 0;
-    if (outcome === 'win' && pct >= L.target + 0.12 && G.trust >= 55) stars = 3;
-    const R = { li: G.li, pct, adopted, n, influenced, aware, trust: G.trust, trustStart: L.trust, fatigue: G.fatigue, fatiguePeak: G.fatiguePeak,
-      budget: G.budget, budgetStart: L.budget, outcome, stars, dist: dist5, lines: [], tip: '' };
-    R.title = stars === 3 ? 'Culture shaper' : stars === 2 ? 'Behaviour shifter' : stars === 1 ? 'Making waves' : 'Lost in the inbox';
-    R.lines = analyse(R);
-    R.tip = suggest(R);
-    G.report = R;
+    if (outcome === 'win' && G.bossBeaten) stars = 3;
+    const fams = { rider: 0, elephant: 0, path: 0 };
+    for (const k in G.cards) fams[OH.CARDS[k].fam] += G.cards[k];
+    const top = Object.keys(fams).sort((a, b) => fams[b] - fams[a]);
+    let build = 'No build yet';
+    if (fams[top[0]] > 0) build = fams[top[0]] === fams[top[1]] ? 'Balanced build' : OH.FAMILIES[top[0]].short + ' build';
+    const S = G.stats;
+    const lines = [];
+    const dmgTop = Object.entries(S.dmg).filter(([k]) => OH.CARDS[k] || ['champion', 'shoutout', 'peers', 'poster', 'ripple', 'briefing'].includes(k)).sort((a, b) => b[1] - a[1])[0];
+    const label = { champion: 'Jordan, your Cyber Champion', shoutout: 'Shout-outs', peers: 'Good peer pressure', poster: 'Your desk poster', ripple: 'Ripple nudge', briefing: 'The morning briefing' };
+    if (dmgTop && dmgTop[1] >= 20) lines.push({ good: true, text: `${label[dmgTop[0]] || dmgTop[0]} wore down ${Math.round(dmgTop[1])} points of resistance.` });
+    lines.push({ good: S.caught >= S.missed, text: `You caught ${S.caught} people at the moment they walked away, and missed ${S.missed}.` });
+    if (S.self) lines.push({ good: true, text: `${S.self} times, people locked up without any help. That is a habit forming.` });
+    if (S.reports + S.clicks) lines.push({ good: S.reports > S.clicks, text: `${S.reports} phishing emails were reported and ${S.clicks} were clicked.` });
+    if (S.challenged || S.breaches) lines.push({ good: S.breaches === 0, text: `${S.challenged} strangers were challenged${S.breaches ? ` and ${S.breaches} got into an unlocked machine` : ''}.` });
+    if (G.boss) lines.push({ good: G.bossBeaten, text: G.bossBeaten ? 'You converted Gavin. The floor saw the boss change.' : `Gavin still had ${Math.round(G.boss.res)} resistance left. Elephant cards hit bosses twice as hard.` });
+    if (G.bestStreak >= 5) lines.push({ good: true, text: `Your best streak was ${G.bestStreak} catches in a row.` });
+    let tip;
+    if (why === 'breach') tip = 'Security ran out. Auto-lock and Call filter protect you while habits are still forming.';
+    else if (S.missed > S.caught) tip = 'Too many moments slipped away. Longer warning or Auto-lock make each one easier to catch.';
+    else if (S.clicks > S.reports) tip = 'Phishing hurt. Phish radar gives you twice as long, and people start spotting it themselves.';
+    else if (G.boss && !G.bossBeaten) tip = 'Bosses resist information but not people. Champions, shout-outs and peers hit them twice as hard.';
+    else if (G.trust < 60) tip = 'Tapping people with nothing to catch felt like nagging. Wait for the moment.';
+    else tip = `Try a different build next time. You leaned on ${fams[top[0]] ? OH.FAMILIES[top[0]].short : 'nothing'}, so see what the others can do.`;
+    G.report = { outcome, stars, habits, goal, n: staff.length, why, build, fams, lines: lines.slice(0, 5), tip, trust: G.trust, security: G.security, cards: Object.assign({}, G.cards), bestStreak: G.bestStreak };
     notify('end', 'Day over');
   }
+  Sim.forceEnd = function () { if (G && !G.over) finish('time'); };
 
-  function analyse(R) {
-    const out = [];
-    const S = G.stats;
-    const add = (w, text, good) => out.push({ w, text, good });
-    const logs = G.log;
-    const by = (k) => logs.filter((l) => l.tool === k);
-    by('broadcast').forEach((b) => {
-      const time = fmtTime(b.t);
-      if (b.reached === 0) add(5, `Your ${time} broadcast went out to an almost empty floor.`, false);
-      else if (b.skimmed / b.reached > 0.4) add(6, `Your ${time} broadcast reached ${b.reached} people, but ${b.skimmed} were too busy to take it in.`, false);
-      else add(4, `Your ${time} broadcast reached ${b.reached} people and moved ${b.advanced.size} of them on a step.`, b.advanced.size >= 3);
-      if (b.tired) add(7, `Communication fatigue blunted your ${time} broadcast.`, false);
-      if (b.lunch && b.out > 3) add(5, `Your ${time} broadcast landed over lunch, with ${b.out} people out of the office.`, false);
-      if (b.spam) add(6, `Sending two broadcasts close together at ${time} cost you trust.`, false);
-    });
-    const posters = by('poster').sort((a, b) => b.touched.size - a.touched.size);
-    if (posters.length) {
-      const best = posters[0];
-      const zn = Sim.zoneName(best.zone);
-      const rel = G.L.relevance[best.zone] || 0.8;
-      if (best.touched.size >= 3) add(8, `Your poster in the ${zn} caught ${best.touched.size} people${rel >= 1.3 ? ', right where the behaviour happens' : ''}.`, true);
-      const worst = posters[posters.length - 1];
-      if (posters.length > 1 && worst.touched.size <= 1) add(5, `Your poster in the ${Sim.zoneName(worst.zone)} was barely noticed.`, false);
-      if (best.reminded > 4) add(6, `People near your ${zn} poster remembered ${best.reminded} times at the crucial moment.`, true);
-    }
-    by('champion').forEach((c) => {
-      const sec = c.secondary.size;
-      add(9, `Your champion in the ${Sim.zoneName(c.zone)} influenced ${c.touched.size} colleagues${sec ? `, and ${sec} of them passed it on` : ''}.`, c.touched.size >= 3);
-    });
-    const nudges = by('nudge');
-    if (nudges.length) {
-      const ctx = nudges.filter((x) => x.result === 'context').length;
-      const landed = nudges.filter((x) => x.result === 'landed' || x.result === 'context').length;
-      const wasted = nudges.filter((x) => x.result === 'bounced' || x.result === 'muted').length;
-      add(6, `${landed} of your ${nudges.length} nudges landed.${wasted ? ` ${wasted} hit people who were busy or in meetings.` : ''}`, landed >= wasted);
-      if (ctx >= 2) add(7, `${ctx} nudges arrived at exactly the right moment, when the behaviour was about to happen.`, true);
-      if (nudges.some((x) => x.nag)) add(5, 'Nudging the same person again and again felt like nagging.', false);
-    }
-    by('recognition').forEach((r) => { if (r.near >= 2) add(7, `Recognising ${r.who} rubbed off on ${r.near} colleagues nearby.`, true); });
-    if (!by('recognition').length && G.L.tools.includes('recognition')) add(4, 'Nobody was thanked for getting it right, so trying rarely became habit.', false);
-    if (S.peerSet.size >= 2) add(7, `Word of mouth did some of the work: ${S.peerSet.size} people picked it up from colleagues.`, true);
-    if (S.regress >= 2) add(6, `${S.regress} times someone slipped back after getting it wrong in a rush.`, false);
-    if (G.L.moments.includes('phish')) add(8, `${S.reports} phishing emails were reported and ${S.clicks} were clicked.`, S.reports > S.clicks);
-    if (R.trust < R.trustStart - 8) add(7, `Trust slipped from ${Math.round(R.trustStart)}% to ${Math.round(R.trust)}%. Too many messages at the wrong time.`, false);
-    else if (R.trust > R.trustStart + 4) add(6, `Trust grew to ${Math.round(R.trust)}%. People felt supported by what you sent.`, true);
-    if (!logs.length) add(10, 'You watched the whole day without stepping in. Behaviour rarely changes by itself.', false);
-    out.sort((a, b) => b.w - a.w);
-    const goods = out.filter((x) => x.good).slice(0, 3);
-    const bads = out.filter((x) => !x.good).slice(0, 3);
-    return goods.concat(bads).slice(0, 5);
-  }
-
-  function suggest(R) {
-    const logs = G.log, L = G.L;
-    const by = (k) => logs.filter((l) => l.tool === k);
-    const bc = by('broadcast');
-    const skimmy = bc.filter((b) => b.reached && b.skimmed / b.reached > 0.4).length;
-    const posters = by('poster');
-    const goodSpot = posters.some((p) => (L.relevance[p.zone] || 0) >= 1.3);
-    const nudges = by('nudge');
-    const wasted = nudges.filter((x) => x.result === 'bounced' || x.result === 'muted').length;
-    const nextTip = {
-      lobby: 'Next, Floor 4. Desks flash orange when someone walks off without locking. That is your moment.',
-      f4: 'Next, Floor 9. Phishing arrives in waves. Get people ready before each one lands.',
-      f9: 'Next, Floor 14. Trust is low, so lean on colleagues and reminders more than email.',
-      f14: 'Try Floor 14 again for three stars: protect trust and keep most people at Habit.',
-    }[L.id];
-    let tip = null;
-    if (!logs.length) tip = 'Start small: one well-timed broadcast early on, then watch who reacts.';
-    else if (L.tools.includes('poster') && !goodSpot) tip = 'Put a reminder where the behaviour happens. A poster by the desks beats one in reception.';
-    else if (skimmy) tip = 'Time broadcasts for quieter moments, like first thing or just after lunch. Mid-morning, everyone is heads-down.';
-    else if (nudges.length >= 4 && wasted / nudges.length > 0.35) tip = 'Save nudges for the moment that matters, when someone is about to act. Busy people ignore them.';
-    else if (L.tools.includes('recognition') && !by('recognition').length) tip = 'Thank people the moment they get it right. Reinforcement turns trying into habit.';
-    else if (R.trust < R.trustStart - 8) tip = 'Send fewer, better-timed messages. Trust is a resource and it was running low.';
-    else if (L.tools.includes('champion') && !by('champion').length) tip = 'Your champion is strongest where people gather, like the kitchen or the breakout area.';
-    return { now: tip || 'Mix your tools: awareness first, then reminders in context, then thank people to make it stick.', next: R.outcome === 'win' ? nextTip : null };
-  }
-
-  Sim.forceEnd = function () { if (G && !G.over) { G.t = G.L.end; finish(); } };
-
-  // contextual text for the person panel
-  Sim.insight = function (e) {
-    const M = G.L.moments;
-    const a = e.act || {};
-    if (!e.present) return e.gone ? 'Gone home for the day.' : e.mode === 'out' && G.t < e.arriveAt ? 'Not in yet.' : 'Out of the building for now.';
-    if (a.type === 'meeting' && e.mode === 'do') return 'In a meeting. Anything you send now will be ignored.';
-    if (M.includes('leaveDesk') && e.desk && e.desk.screen === 'unlocked' && !(a.type === 'desk' && e.mode === 'do')) return 'Left their screen unlocked. A quick nudge could send them back.';
-    if (M.includes('phish') && e.phish) return 'A phishing email is sitting in their inbox. Nudge them before they open it.';
-    if (e.lastResult === 'ok' && G.t - e.lastSuccessAt < 75 && e.state < 4) return 'Just got it right. Recognise it while it is fresh.';
-    if (e.attn < 0.25) return 'Inbox overload. More messages will bounce off.';
-    if (e.busy > 0.78 && a.type === 'desk') return 'Deep in work. A nudge now will probably bounce.';
-    if (e.state === 0) return e.ak === 'sceptic' ? 'Has not clocked the issue. Trusts colleagues more than emails.' : 'Has no idea this matters yet.';
-    if (e.state === 1) return 'Has heard of it, but does not see why it applies to them.';
-    if (e.state === 2) return 'Gets why it matters but has not tried it. A timely nudge could tip them.';
-    if (e.state === 3) return e.lastResult === 'miss' ? 'Trying, but slipped last time. Another reminder would help.' : 'Trying it out. Recognition would help it stick.';
-    if (e.state === 4) return 'Second nature now. Their example rubs off on others.';
-    return e.A.note;
-  };
   Sim.activity = function (e) {
-    if (!e.present) return e.gone ? 'Gone home' : G.t < e.arriveAt ? 'Not in yet' : 'Out of office';
+    if (!e.present) return e.gone ? 'Gone home' : 'Out of the office';
     const a = e.act || {};
-    if (e.mode === 'walk') {
-      if (a.type === 'desk') return 'Heading back to desk';
-      if (a.type === 'meeting') return a.label;
-      return a.label || 'Walking';
-    }
-    if (a.type === 'meeting') return 'In a meeting';
-    return a.label || 'Hanging around';
+    if (e.mode === 'walk') return a.type === 'desk' ? 'Heading back to desk' : a.label || 'Walking';
+    return a.type === 'meeting' ? 'In a meeting' : a.label || 'Around';
   };
+
+  Object.defineProperty(Sim, 'pending', { get() { return G ? (G.pending = G.pending || []) : []; }, set(v) { if (G) G.pending = v; } });
 })();

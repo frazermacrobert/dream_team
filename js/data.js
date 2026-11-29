@@ -4,19 +4,43 @@
 
   // ---------- Tuning ----------
   OH.CFG = {
-    WALK: 1.55,            // tiles per game minute
-    RUSH: 1.45,            // walking multiplier when late
-    RING_SPEED: 11,        // broadcast pulse, tiles per game minute
-    SPEEDS: [1, 2, 4],
-    BASE_DO: [0.04, 0.16, 0.36, 0.66, 0.92], // chance of doing the behaviour by state
-    TOOLS: {
-      broadcast:   { name: 'Broadcast', cost: 20, cd: 75,  verb: 'Tap anywhere to send it', blurb: 'A company-wide email. Huge reach, light touch.' },
-      poster:      { name: 'Poster',    cost: 14, cd: 18,  verb: 'Tap a spot to put it up', blurb: 'A lasting reminder for everyone who walks past.', radius: 2.7, max: 4 },
-      champion:    { name: 'Champion',  cost: 26, cd: 100, verb: 'Tap a spot to send Jordan', blurb: 'A trusted colleague who chats people round.', radius: 3.2, dur: 85 },
-      nudge:       { name: 'Nudge',     cost: 4,  cd: 4,   verb: 'Tap a person to nudge them', blurb: 'A timely ping to one person.' },
-      recognition: { name: 'Recognise', cost: 6,  cd: 22,  verb: 'Tap someone who just did it', blurb: 'Thank someone who got it right.' },
-    },
-    TOOL_ORDER: ['broadcast', 'poster', 'champion', 'nudge', 'recognition'],
+    SEC_PER_GMIN: 0.5,      // real seconds per game minute at 1x
+    WALK: 1.05,             // tiles per game minute
+    RUSH: 1.35,
+    SPEEDS: [1, 2, 3],
+    DMG_MOMENT: 25,         // catching someone at the moment
+    DMG_PHISH: 30,          // getting a phishing email reported
+    DMG_SELF: 14,           // locking up without help
+    DMG_IDLE: 0,
+    MISS_PEN: 12,           // resistance added back on a miss
+    WINDOW: 13,             // game minutes to catch a walk-away
+    PHISH_WINDOW: 16,
+    GOAL: 11,               // people at Habit to win (of 16)
+    THRESHOLDS: [75, 230, 430, 680, 980, 1350, 1800],
+  };
+
+  // Resistance by personality
+  OH.RES = { focused: 150, connector: 110, sceptic: 200, curious: 105, stretched: 165, steady: 125, newbie: 95 };
+
+  // Upgrade cards, in Elephant, Rider, Path families
+  OH.FAMILIES = {
+    rider:    { name: 'Direct the Rider',     short: 'Rider',    col: '#2F6BFF', blurb: 'Clear, timely information' },
+    elephant: { name: 'Motivate the Elephant', short: 'Elephant', col: '#FF4F8B', blurb: 'Feelings and belonging' },
+    path:     { name: 'Shape the Path',       short: 'Path',     col: '#FF8A1A', blurb: 'Make it easy' },
+  };
+  OH.CARDS = {
+    warning:   { fam: 'rider', name: 'Longer warning', icon: 'clock', d: ['Moments stay catchable 60% longer.', 'Moments stay catchable twice as long.'] },
+    ripple:    { fam: 'rider', name: 'Ripple nudge', icon: 'ripple', d: ['Each catch also hits everyone within 2 desks for half.', 'Ripple hits for 80% and reaches further.'] },
+    briefing:  { fam: 'rider', name: 'Morning briefing', icon: 'mega', d: ['Right now: a short, useful briefing hits everyone on the floor for 15.', 'Another briefing, this time for 25.'] },
+    radar:     { fam: 'rider', name: 'Phish radar', icon: 'radar', d: ['Phishing emails give you twice as long and report for 50% more.', 'People also start spotting phish on their own.'] },
+    champion:  { fam: 'elephant', name: 'Cyber Champion', icon: 'star', d: ['Jordan sets up in the kitchen and talks round anyone nearby. Can challenge strangers.', 'Jordan reaches further and persuades faster.'] },
+    shoutout:  { fam: 'elephant', name: 'Shout-outs', icon: 'clap', d: ['When someone reaches Habit, everyone near them takes 9.', 'Shout-outs hit for 15.'] },
+    streak:    { fam: 'elephant', name: 'Hot streak', icon: 'flame', d: ['Each catch in a row adds 15% damage, up to +75%.', 'Each catch in a row adds 25%, up to +125%.'] },
+    peers:     { fam: 'elephant', name: 'Good peer pressure', icon: 'people', d: ['People at Habit slowly win over their neighbours.', 'Their influence doubles.'] },
+    poster:    { fam: 'path', name: 'Desk poster', icon: 'poster', d: ['A reminder by the most stubborn pod. People there often lock up on their own.', 'A second poster at the next pod.'] },
+    autolock:  { fam: 'path', name: 'Auto-lock', icon: 'lock', d: ['Missed moments no longer hurt security or add resistance.', 'Missed moments now chip 5 off resistance too.'] },
+    filter:    { fam: 'path', name: 'Call filter', icon: 'phone', d: ['Blocks 70% of time-wasting sales calls. Calmer people lock up on their own more.', 'Blocks every sales call.'] },
+    nomeet:    { fam: 'path', name: 'Meeting-free mornings', icon: 'cal', d: ['Cancels morning meetings. Calmer people forget less and lock up on their own more.', 'Nobody rushes all day.'] },
   };
 
   OH.STATES = ['Unaware', 'Aware', 'Understands', 'Tries', 'Habit'];
@@ -151,74 +175,27 @@
     poster: ['Hm, good point.', 'Fair.', 'Oh yeah.'],
   };
 
-  // ---------- Floors ----------
-  OH.LEVELS = [
-    {
-      id: 'lobby', ease: 1.7, floor: 'G', title: 'The Lobby', dept: 'Induction day', map: 'lobby',
-      behaviour: 'Show your pass at the security gates', metric: 'showing passes', verbShort: 'show their pass',
-      moments: ['gate'], start: 510, end: 645, secPerGmin: 0.62,
-      staff: 8, budget: 80, trust: 70, target: 0.5,
-      tools: ['broadcast', 'nudge'],
-      states: [2, 4, 2, 0, 0],
-      arch: ['steady', 'curious', 'connector', 'focused', 'sceptic', 'stretched', 'newbie', 'steady'],
-      depts: ['Product', 'Finance', 'Sales', 'Design', 'Legal', 'People'],
-      relevance: { gates: 1.5, concourse: 1.1, lifts: 1.0, cafe: 0.9, reception: 1.1, seating: 0.8 },
-      tutorial: true, seed: 101,
-      palette: { accent: '#FF4F8B', accent2: '#FF9A3C', rug: '#FFB4C9', carpet: '#D9DDF5' },
-      intro: 'Every floor of the Meridian starts here. New hires are wandering through the gates without showing their passes. Get the habit going before the morning rush ends.',
-      tip: 'Broadcasts make people aware. Nudging someone as they reach the gates is what changes what they do.',
-    },
-    {
-      id: 'f4', ease: 1.3, floor: '4', title: 'Product and Design', dept: 'Floor 4', map: 'office',
-      behaviour: 'Lock your screen when you leave your desk', metric: 'locking screens', verbShort: 'lock up',
-      moments: ['leaveDesk'], start: 510, end: 1050, secPerGmin: 0.5,
-      staff: 16, budget: 140, trust: 72, target: 0.7,
-      tools: ['broadcast', 'poster', 'nudge', 'recognition'],
-      states: [4, 6, 4, 2, 0],
-      arch: ['focused', 'focused', 'focused', 'connector', 'connector', 'sceptic', 'sceptic', 'curious', 'curious', 'curious', 'stretched', 'stretched', 'steady', 'steady', 'steady', 'newbie'],
-      depts: ['Product', 'Design', 'Engineering', 'Research'],
-      meetings: [{ at: 600, dur: 40, n: 6 }, { at: 690, dur: 30, n: 5 }, { at: 840, dur: 55, n: 8 }, { at: 940, dur: 30, n: 5 }],
-      relevance: { desks: 1.5, hub: 1.3, corridor: 0.9, kitchen: 0.85, breakout: 0.8, reception: 0.7, meeting: 0.5 },
-      seed: 404,
-      palette: { accent: '#FF4F8B', accent2: '#FF9A3C', rug: '#FFB4C9', carpet: '#D5DCF6' },
-      intro: 'Floor 4 builds the product. Screens full of unreleased designs sit unlocked whenever people wander off. Get at least 70% locking up by 17:30.',
-      tip: 'Watch for desks flashing orange. That person just walked away from an open screen.',
-    },
-    {
-      id: 'f9', ease: 1.75, floor: '9', title: 'Finance and Operations', dept: 'Floor 9', map: 'office',
-      behaviour: 'Report phishing emails instead of clicking', metric: 'reporting phish', verbShort: 'report it',
-      moments: ['phish'], start: 510, end: 1050, secPerGmin: 0.5,
-      staff: 18, budget: 125, trust: 62, target: 0.7,
-      tools: ['broadcast', 'poster', 'champion', 'nudge', 'recognition'],
-      states: [7, 7, 3, 1, 0],
-      arch: ['focused', 'focused', 'connector', 'connector', 'sceptic', 'sceptic', 'sceptic', 'curious', 'curious', 'stretched', 'stretched', 'stretched', 'steady', 'steady', 'steady', 'newbie', 'newbie', 'focused'],
-      depts: ['Finance', 'Payroll', 'Procurement', 'Operations'],
-      meetings: [{ at: 610, dur: 45, n: 7 }, { at: 720, dur: 30, n: 5 }, { at: 870, dur: 50, n: 8 }],
-      phishTrickle: 9,
-      phishWaves: [{ at: 585, share: 0.7 }, { at: 675, share: 0.75 }, { at: 830, share: 0.8 }, { at: 950, share: 1 }],
-      relevance: { desks: 1.45, hub: 1.1, corridor: 0.9, kitchen: 1.0, breakout: 0.9, reception: 0.7, meeting: 0.6 },
-      seed: 909,
-      palette: { accent: '#14B8A6', accent2: '#2F6BFF', rug: '#A7F0E4', carpet: '#D3E6F2' },
-      intro: 'Floor 9 moves the money, so attackers love it. Phishing emails land in waves. Get people reporting them before anyone clicks. You now have a Cyber Champion.',
-      tip: 'IT warns you before each wave. Prepare people before it lands, then nudge anyone who opens one.',
-    },
-    {
-      id: 'f14', ease: 1.15, floor: '14', title: 'Sales and Leadership', dept: 'Floor 14', map: 'office',
-      behaviour: 'Lock screens and report phishing', metric: 'acting securely', verbShort: 'act securely',
-      moments: ['leaveDesk', 'phish'], start: 510, end: 1050, secPerGmin: 0.5,
-      staff: 20, budget: 110, trust: 46, target: 0.7,
-      tools: ['broadcast', 'poster', 'champion', 'nudge', 'recognition'],
-      states: [9, 7, 3, 1, 0],
-      arch: ['focused', 'focused', 'focused', 'connector', 'connector', 'sceptic', 'sceptic', 'sceptic', 'sceptic', 'sceptic', 'curious', 'curious', 'stretched', 'stretched', 'stretched', 'stretched', 'steady', 'steady', 'newbie', 'steady'],
-      depts: ['Sales', 'Legal', 'Leadership', 'Partnerships'],
-      meetings: [{ at: 585, dur: 40, n: 8 }, { at: 680, dur: 45, n: 6 }, { at: 820, dur: 50, n: 8 }, { at: 930, dur: 40, n: 7 }],
-      phishTrickle: 16,
-      phishWaves: [{ at: 620, share: 0.75 }, { at: 770, share: 0.8 }, { at: 905, share: 0.9 }, { at: 985, share: 1 }],
-      relevance: { desks: 1.45, hub: 1.25, corridor: 0.9, kitchen: 1.0, breakout: 0.95, reception: 0.7, meeting: 0.6 },
-      seed: 1414,
-      palette: { accent: '#FF7A1A', accent2: '#8C4BFF', rug: '#FFD0A8', carpet: '#E0D9F2' },
-      intro: "After last month's breach, Floor 14 is sceptical of anything from comms. Busy diaries, low trust, two behaviours at once. Everything you've learned, all in one day.",
-      tip: 'Loud messages will cost you trust here. Colleagues and well-placed reminders work better than email.',
-    },
+  // ---------- The tower ----------
+  OH.FLOORS = [
+    { id: 'f14', floor: '14', title: 'Sales and Leadership', line: 'Low trust, busy diaries and every threat at once.', soon: true },
+    { id: 'f9', floor: '9', title: 'Finance and Operations', line: 'Attackers love the people who move the money.', soon: true },
+    { id: 'f4', floor: '4', title: 'Product and Design', line: 'Lock your screen when you leave your desk.', soon: false },
+    { id: 'g', floor: 'G', title: 'Reception', line: 'Strangers, tailgaters and visitors.', soon: true },
   ];
+
+  OH.SLICE = {
+    id: 'f4', floor: '4', title: 'Product and Design', map: 'office', seed: 404, staff: 16,
+    palette: { accent: '#FF4F8B', accent2: '#FF9A3C', rug: '#FFB4C9', carpet: '#D5DCF6' },
+    behaviour: 'Lock your screen when you leave your desk',
+    depts: ['Product', 'Design', 'Engineering', 'Research'],
+    // first person and the rest of their pod, then everyone else
+    podA: [{ ak: 'steady', res: 25, name: 'Sam O.' }, { ak: 'newbie', res: 40 }, { ak: 'curious', res: 45 }, { ak: 'connector', res: 55 }, { ak: 'steady', res: 60 }, { ak: 'focused', res: 65 }],
+    rest: ['sceptic', 'sceptic', 'stretched', 'stretched', 'focused', 'curious', 'connector', 'steady', 'focused', 'newbie'],
+    meetings: [{ at: 660, dur: 35, n: 6 }, { at: 840, dur: 45, n: 7 }, { at: 930, dur: 30, n: 6 }],
+    phishWaves: [645, 855],
+    strangers: [750, 960],
+    boss: { at: 900, res: 260, name: 'Gavin', role: 'Sales Director' },
+    callsFrom: 600,
+    dayStart: 570, end: 1050,
+  };
 })();

@@ -18,27 +18,30 @@
     <header id="hud" class="hidden">
       <div class="hud-left">
         <button id="btnPause" class="iconbtn" aria-label="Pause"></button>
-        <div class="floor-chip"><span class="fl" id="hudFloor">4</span><span class="ft"><b id="hudTitle">Floor</b><i id="hudBeh">Behaviour</i></span></div>
+        <div class="floor-chip"><span class="fl">4</span><span class="ft"><b>Product and Design</b><i>Lock your screen when you leave your desk</i></span></div>
       </div>
       <div class="hud-mid">
-        <div class="clock"><b id="hudTime">08:30</b><div class="daybar"><i id="hudDay"></i></div></div>
-        <div class="target">
-          <div class="tlabel"><b id="hudPct">0%</b><span id="hudTarget">of people locking screens</span></div>
+        <div class="clock reveal" id="hudClock"><b id="hudTime">09:30</b><div class="daybar"><i id="hudDay"></i></div></div>
+        <div class="target reveal" id="hudHabits">
+          <div class="tlabel"><b id="hudHab">0</b><span id="hudHabTxt">at Habit</span></div>
           <div class="tbar"><i id="hudBar"></i><em id="hudMark"></em></div>
+        </div>
+        <div class="meter reveal" id="hudMeter">
+          <div class="mlabel"><span>Next upgrade</span><b id="hudStreak"></b></div>
+          <div class="mbar"><i id="hudMeterBar"></i></div>
         </div>
       </div>
       <div class="hud-right">
-        <div class="res" id="resBudget" title="Budget"><span class="ri"></span><b>0</b><small>Budget</small></div>
-        <div class="res" id="resAttn" title="Attention"><span class="ri"></span><b>0</b><small>Attention</small></div>
-        <div class="res" id="resTrust" title="Trust"><span class="ri"></span><b>0</b><small>Trust</small></div>
-        <div class="res fat" id="resFat" title="Communication fatigue"><span class="ri"></span><b>0</b><small>Fatigue</small></div>
-        <button id="btnSpeed" class="speedbtn" aria-label="Simulation speed">1×</button>
+        <div class="res reveal" id="resTrust" title="Trust: tapping people with nothing to catch wears it down"><span class="ri"></span><b>80%</b><small>Trust</small></div>
+        <div class="res reveal" id="resSec" title="Security: misses, clicks and breaches lower it. At zero, the day is lost"><span class="ri"></span><b>100%</b><small>Security</small></div>
+        <button id="btnSpeed" class="speedbtn reveal" aria-label="Simulation speed">1×</button>
       </div>
     </header>
 
-    <nav id="toolbar" class="hidden" aria-label="Interventions"></nav>
-    <div id="hint" class="hidden"></div>
-    <aside id="panel" class="hidden" aria-live="polite"></aside>
+    <div id="build" class="hidden"></div>
+    <div id="banner" class="hidden"></div>
+    <div id="picker" class="hidden"></div>
+    <div id="presHint" class="hidden"></div>
     <div id="toasts"></div>
     <div id="coach" class="hidden"></div>
 
@@ -70,8 +73,6 @@
       <button class="linkbtn" id="btnReset">Reset progress</button>
     </section>
 
-    <!-- floor brief -->
-    <section id="scrBrief" class="screen overlay hidden"><div class="card brief" id="briefCard"></div></section>
     <!-- pause -->
     <section id="scrPause" class="screen overlay hidden">
       <div class="card pausecard">
