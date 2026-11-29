@@ -1,0 +1,11 @@
+global.window = {};
+require('../js/util.js'); require('../js/data.js'); require('../js/sim.js');
+const OH = window.OH, S = OH.Sim;
+const L = S.newLevel(OH.LEVELS[0]);
+for (const e of L.people) console.log(e.first, e.ak, e.trips.map(t => OH.fmtTime(t.t) + ' ' + t.dest + ' ' + t.walk.toFixed(0) + 'm u=' + t.u.toFixed(2)).join(' | '));
+const ev = S.evaluate(L, [], 1, null);
+console.log('evaluate incidents', ev.incidents.length, 'habits', ev.habit.size);
+const t0 = Date.now();
+const G = S.runDay(L, 'observe');
+console.log('visual incidents', G.ctx.incidents.length, 'pins', G.pins.length, 'real secs', G.rt.toFixed(1), 'end', OH.fmtTime(G.t), 'ms', Date.now() - t0);
+console.log(S.summary(L, G.ctx.incidents.map(t => t.id)));

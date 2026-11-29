@@ -18,32 +18,32 @@
     <header id="hud" class="hidden">
       <div class="hud-left">
         <button id="btnPause" class="iconbtn" aria-label="Pause"></button>
-        <div class="floor-chip"><span class="fl">4</span><span class="ft"><b>Product and Design</b><i>Lock your screen when you leave your desk</i></span></div>
+        <div class="floor-chip"><span class="fl">4</span><span class="ft"><b id="hudPhase">Day one</b><i id="hudSub">Just watch</i></span></div>
       </div>
       <div class="hud-mid">
-        <div class="clock reveal" id="hudClock"><b id="hudTime">09:30</b><div class="daybar"><i id="hudDay"></i></div></div>
-        <div class="target reveal" id="hudHabits">
-          <div class="tlabel"><b id="hudHab">0</b><span id="hudHabTxt">at Habit</span></div>
-          <div class="tbar"><i id="hudBar"></i><em id="hudMark"></em></div>
-        </div>
-        <div class="meter reveal" id="hudMeter">
-          <div class="mlabel"><span>Next upgrade</span><b id="hudStreak"></b></div>
-          <div class="mbar"><i id="hudMeterBar"></i></div>
-        </div>
+        <div class="clock reveal" id="hudClock"><b id="hudTime">09:00</b><div class="daybar"><i id="hudDay"></i></div></div>
+        <div class="pillbox reveal" id="hudTally"><span class="pi pin"></span><b id="hudOpen">0</b><span id="hudOpenTxt">screens left open</span></div>
+        <div class="pillbox timer reveal" id="hudTimer"><span class="pi clk"></span><b id="hudTimerV">2:00</b></div>
+        <div class="pillbox budget reveal" id="hudBudget"><span class="pi coin"></span><b id="hudBudgetV">100</b><span>budget</span></div>
       </div>
       <div class="hud-right">
-        <div class="res reveal" id="resTrust" title="Trust: tapping people with nothing to catch wears it down"><span class="ri"></span><b>80%</b><small>Trust</small></div>
-        <div class="res reveal" id="resSec" title="Security: misses, clicks and breaches lower it. At zero, the day is lost"><span class="ri"></span><b>100%</b><small>Security</small></div>
+        <div id="hudOwned" class="owned reveal"></div>
+        <div id="hudNudges" class="nudges reveal" title="Live nudges: tap someone as they walk off with their screen open"></div>
+        <button id="btnPack" class="packbtn reveal" aria-label="Buy a nudge pack"></button>
         <button id="btnSpeed" class="speedbtn reveal" aria-label="Simulation speed">1×</button>
+        <button id="btnReady" class="readybtn reveal">Ready</button>
       </div>
     </header>
 
-    <div id="build" class="hidden"></div>
+    <div id="caption" class="hidden"></div>
     <div id="banner" class="hidden"></div>
-    <div id="picker" class="hidden"></div>
+    <div id="tip" class="hidden"></div>
     <div id="presHint" class="hidden"></div>
-    <div id="toasts"></div>
     <div id="coach" class="hidden"></div>
+    <div id="summary" class="hidden"></div>
+    <button id="ctxBtn" class="hidden"></button>
+    <div id="picker" class="hidden"></div>
+    <div id="pitchHud" class="hidden"></div>
 
     <!-- start -->
     <section id="scrStart" class="screen">
@@ -66,7 +66,7 @@
         <div class="brand">
           <div class="kicker">The Meridian, 14 floors of people</div>
           <h1 class="logo"><span>Office</span><span>Hours</span></h1>
-          <p class="strap">You can't make anyone do anything. You can change the day around them.</p>
+          <p class="strap">Watch the day. Plan the change. See it work.</p>
         </div>
         <div class="tower" id="tower" aria-label="Choose a floor"></div>
       </div>
@@ -80,13 +80,15 @@
         <div class="howto" id="howto"></div>
         <div class="btnrow">
           <button class="btn primary" id="btnResume">Resume</button>
-          <button class="btn" id="btnRestart">Restart day</button>
+          <button class="btn" id="btnRestart">Restart level</button>
           <button class="btn" id="btnQuit">Back to the tower</button>
         </div>
       </div>
     </section>
-    <!-- report -->
-    <section id="scrReport" class="screen overlay hidden"><div class="card report" id="reportCard"></div></section>
+    <!-- score -->
+    <section id="scrScore" class="screen overlay hidden"><div class="card report" id="scoreCard"></div></section>
+    <!-- board pitch intro and result -->
+    <section id="scrPitch" class="screen overlay hidden"><div class="card pitchcard" id="pitchCard"></div></section>
     <!-- portrait nag -->
     <div id="rotate" class="hidden">
       <div class="rot-card">
@@ -101,6 +103,7 @@
   <script src="js/data.js"></script>
   <script src="js/sim.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/pitch.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

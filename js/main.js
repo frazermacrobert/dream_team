@@ -5,14 +5,21 @@
     OH.R.init(document.getElementById('game'));
     OH.UI.init();
     OH.UI.layout();
+    const hint = document.getElementById('presHint');
+    if (hint) hint.innerHTML = OH.UI.presText();
     let last = performance.now();
     function frame(now) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      const G = OH.Sim.G;
-      if (G) OH.Sim.update(dt);
-      OH.UI.frame(dt);
-      OH.R.draw(OH.Sim.G, OH.UI);
+      if (OH.UI.phase() === 'pitch' && OH.Pitch.state()) {
+        OH.Pitch.update(dt);
+        OH.Pitch.draw();
+      } else {
+        const W = OH.UI.world();
+        if (W && W === OH.Sim.G) OH.Sim.update(dt);
+        OH.UI.frame(dt);
+        OH.R.draw(OH.UI.world(), OH.UI);
+      }
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
