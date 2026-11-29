@@ -359,18 +359,19 @@
     const prev = r > 0 ? G.ctx.open[r - 1] : null;
     const prevDay1 = r > 0 ? day1.open[r - 1] : null;
     const first = r === 0;
+    const tw = [['Fresh start', 'people are a little more careful'], ['Pizza at 12:30', 'everyone gets up at once'], ['4pm deadline', 'everyone rushes']][r];
     dock(`${tracker('build')}
       <div class="dk-main" id="dkInfo">
-        ${r > 0 ? `<div class="dk-res ${prev < prevDay1 ? 'good' : ''}"><b>${CFG.ROUNDS[r - 1].name}: ${prev} open</b> <span>(day one ${prevDay1})</span> <em>${ICON.coin}+${G.ctx.coins[r - 1]}</em></div>` : ''}
-        <div class="dk-k">Round ${r + 1} of 3: ${R.name}</div>
-        <p><b class="twist">${R.twist}</b> ${hot.n ? `Day one, ${R.name.toLowerCase()}: <b>${hot.n} left open</b>${topDest ? `, mostly near ${destName[topDest[0]]}` : ''}.` : `Day one, ${R.name.toLowerCase()}: nothing left open.`}
-        ${first ? ' Tap a <b>+</b> spot, or a desk, to place something.' : ''}</p>
+        <div class="dk-line"><span class="chip twist c${r}">${tw[0]}</span><span>${tw[1]}.</span>
+          ${hot.n ? `<span class="chip pinc">${ICON.pin}${hot.n} last time${topDest ? `, ${destName[topDest[0]].replace('the ', '')}` : ''}</span>` : ''}</div>
         ${newTools(r)}
+        ${first && !UI.shown.buildHint ? '<div class="dk-hint">Tap a <b>+</b> or a desk to build</div>' : ''}
       </div>
       <div class="dk-act">
         <button class="packbtn" id="dkPack" title="${I.nudges.d}"><span class="pk-i">${ICON.nudge}</span><b>+1</b><span class="pk-c">${ICON.coin}${I.nudges.cost}</span></button>
         <button class="btn hot" id="dkGo"><kbd>N</kbd> Start ${R.name.toLowerCase()}</button>
       </div>`);
+    if (first) UI.shown.buildHint = 1;
     $('dkGo').onclick = () => beginRound();
     $('dkPack').onclick = buyPack;
     $('dkPack').classList.toggle('poor', L.budget < I.nudges.cost);
@@ -654,7 +655,7 @@
       <div class="howrow"><div><b>Move</b>Drag, or the arrow keys</div><div><b>Speak</b>Automatic</div><div><b>Choose</b>Objections, or evidence for upgrades?</div></div>
       <div class="btnrow"><button class="btn hot" id="ptGo"><kbd>1</kbd> Start the pitch</button></div>`;
     $('scrPitch').classList.remove('hidden');
-    $('ptGo').onclick = () => { $('scrPitch').classList.add('hidden'); OH.Pitch.start({ mode, presenter, onEnd: (r) => pitchResult(mode, r) }); UI.layout(); };
+    $('ptGo').onclick = () => { $('scrPitch').classList.add('hidden'); OH.Pitch.start({ mode, presenter, result: day1 && G ? `${day1.incidents.length} → ${G.ctx.incidents.length}` : null, onEnd: (r) => pitchResult(mode, r) }); UI.layout(); };
     UI.scoreKeys = [$('ptGo')];
   }
   function pitchResult(mode, r) {

@@ -683,3 +683,14 @@ body[data-dock="right"] #dock .dk-act, body[data-dock="right"] #dock .trk { flex
 #scrStart .sunset { display: none; }
 #scrStart::before { content: ""; position: fixed; inset: 0; background: linear-gradient(90deg, rgba(18,14,42,.9) 0%, rgba(18,14,42,.6) 38%, rgba(18,14,42,.15) 70%, rgba(18,14,42,.35) 100%); pointer-events: none; }
 @media (max-width: 900px) and (min-height: 561px) { #scrStart::before { background: rgba(18,14,42,.6); } }
+
+/* slim build panel */
+.dk-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 17px; font-weight: 700; }
+.chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 4px 12px; font: italic 900 18px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.chip.twist { color: #fff; }
+.chip.twist.c0 { background: var(--blue); } .chip.twist.c1 { background: var(--orange); } .chip.twist.c2 { background: var(--red); }
+.chip.pinc { background: #2B2560; color: #FFC4CC; font: 800 14px var(--body); text-transform: none; }
+.chip.pinc svg { width: 16px; height: 16px; }
+.dk-hint { font-size: 14px; font-weight: 700; color: #FFE14D; }
+@media (max-height: 560px) { .dk-line { font-size: 12.5px; gap: 6px; } .chip { font-size: 14px; padding: 3px 8px; } .chip.pinc { font-size: 11px; } .dk-hint { font-size: 12px; } }
+@media (min-width: 1600px) and (min-height: 860px) { .dk-line { font-size: 20px; } .chip { font-size: 22px; } }

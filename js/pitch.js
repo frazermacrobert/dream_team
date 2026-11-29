@@ -29,7 +29,7 @@
       M, mode: opts.mode, r, onEnd: opts.onEnd, t: 0, rt: 0, paused: false, done: false, started: false,
       px: 0.5, tx: 0.5, keys: {}, shots: [], objs: [], pops: [], fire: 0, nextSpawn: 0.6, nextCrate: 3.5,
       up: { rate: 1, dmg: 1, spread: 1 }, support: 3, score: 0, cleared: 0, crates: 0, spawnedHp: 0, bigI: 0, oi: 0, ei: 0, shake: 0, flash: -9,
-      countdown: 2.2, target: 0,
+      countdown: 2.2, target: 0, result: opts.result,
     };
     for (let t = 0.6; t < M.dur - 3; t += M.every * (t > M.dur * 0.6 ? 0.85 : 1)) S.target += M.hp(t) * (t > M.dur * 0.45 ? 1.35 : 1);
     for (const b of M.big) S.target += M.hp(b) * 2.6;
@@ -51,7 +51,7 @@
     const d = OH.R.dims();
     const top = d.h <= 560 ? 44 : 70;
     const h = d.h - top - 8;
-    const w = Math.min(d.w - 16, Math.max(320, Math.min(720, h * 0.95)));
+    const w = Math.min(d.w - 16, Math.max(340, Math.min(860, h * 1.15)));
     return { x: (d.w - w) / 2, y: top, w, h, W: d.w, H: d.h };
   }
 
@@ -191,81 +191,156 @@
 
   // ---------- drawing ----------
   function rr(c, x, y, w, h, r) { OH.R.rr(c, x, y, w, h, r); }
+  // ---------- the boardroom, drawn in perspective ----------
+  // The lane is the boardroom table. Far end at the top, Zoë presenting at the near end.
+  function persp(L) {
+    const Yf = L.y + L.h * 0.27, Yn = L.y + L.h * 0.86, cx = L.x + L.w / 2;
+    const f = (y) => { const q = clamp(y, -0.15, 1.05); return q * (0.5 + 0.5 * q); };
+    return {
+      Yf, Yn, cx,
+      y: (y) => Yf + (Yn - Yf) * f(y),
+      w: (y) => L.w * (0.5 + 0.5 * clamp(y, -0.15, 1.05)),
+      x: (x, y) => cx + (x - 0.5) * L.w * (0.5 + 0.5 * clamp(y, -0.15, 1.05)),
+      k: (y) => 0.55 + 0.45 * clamp(y, -0.15, 1.05),
+    };
+  }
+  function chair(c, x, y, k, side) {
+    const w = 46 * k, h = 52 * k;
+    c.fillStyle = 'rgba(18,14,42,0.35)'; c.beginPath(); c.ellipse(x, y + h * 0.5, w * 0.55, h * 0.16, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#2B2560'; rr(c, x - w / 2, y - h * 0.55, w, h * 0.75, 10 * k); c.fill();
+    c.fillStyle = '#3B3170'; rr(c, x - w * 0.4, y - h * 0.48, w * 0.8, h * 0.55, 8 * k); c.fill();
+    c.fillStyle = '#4B3F8C'; rr(c, x - w * 0.5, y + h * 0.05, w, h * 0.22, 8 * k); c.fill();
+  }
+  function cup(c, x, y, k, col) {
+    c.fillStyle = col; rr(c, x - 7 * k, y - 14 * k, 14 * k, 14 * k, 3 * k); c.fill();
+    c.fillStyle = '#5A3A2A'; c.fillRect(x - 6 * k, y - 14 * k, 12 * k, 3 * k);
+  }
+  function pad(c, x, y, k) {
+    c.fillStyle = '#FFFFFF'; c.save(); c.translate(x, y); c.rotate(-0.1);
+    c.fillRect(-14 * k, -10 * k, 28 * k, 20 * k);
+    c.fillStyle = '#9DBBFF'; for (let i = 0; i < 3; i++) c.fillRect(-10 * k, (-5 + i * 5) * k, 20 * k, 1.5 * k);
+    c.restore();
+  }
   Pitch.draw = function () {
     const c = OH.R.ctx2d(); if (!c || !S) return;
     const d = OH.R.dims();
     c.setTransform(d.dpr, 0, 0, d.dpr, 0, 0);
-    const L = layout();
-    // boardroom: sunset window wall
-    const g = c.createLinearGradient(0, 0, 0, d.h);
-    g.addColorStop(0, '#2A1650'); g.addColorStop(0.45, '#7A2D8C'); g.addColorStop(0.75, '#FF4F8B'); g.addColorStop(1, '#FF9A3C');
-    c.fillStyle = g; c.fillRect(0, 0, d.w, d.h);
-    // window frames and skyline
-    c.fillStyle = 'rgba(26,15,58,0.55)';
-    for (let i = 0; i < 14; i++) { const bx = (i / 14) * d.w, bh = d.h * (0.18 + ((i * 37) % 9) / 30); c.fillRect(bx, d.h - bh, d.w / 16, bh); }
-    c.fillStyle = 'rgba(18,14,42,0.5)';
-    for (let i = 0; i <= 6; i++) c.fillRect((i / 6) * d.w - 4, 0, 8, d.h);
+    const L = layout(), P = persp(L);
+    // the back wall: a big window onto the sunset
+    const g = c.createLinearGradient(0, 0, 0, P.Yf + 20);
+    g.addColorStop(0, '#3A1F78'); g.addColorStop(0.6, '#C2408F'); g.addColorStop(1, '#FF8A5C');
+    c.fillStyle = g; c.fillRect(0, 0, d.w, P.Yf + 30);
+    c.fillStyle = 'rgba(42,22,80,0.75)';
+    for (let i = 0; i < 18; i++) { const bx = (i / 18) * d.w, bh = (P.Yf + 30) * (0.25 + ((i * 37) % 9) / 22); c.fillRect(bx, P.Yf + 30 - bh, d.w / 20, bh); }
+    c.fillStyle = 'rgba(255,214,120,0.85)'; c.beginPath(); c.arc(d.w * 0.78, P.Yf * 0.55, Math.min(60, P.Yf * 0.35), 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#1A1442'; for (let i = 0; i <= 8; i++) c.fillRect((i / 8) * d.w - 5, 0, 10, P.Yf + 30);
+    // the floor: deep carpet with a lighter path down the middle
+    const fg = c.createLinearGradient(0, P.Yf, 0, d.h);
+    fg.addColorStop(0, '#3B2D7A'); fg.addColorStop(1, '#5A47A8');
+    c.fillStyle = fg; c.fillRect(0, P.Yf + 20, d.w, d.h - P.Yf);
+    // the presentation screen above the far end shows how Floor 4 went
+    const room = P.Yf - L.y - 16, sh = Math.min(room, Math.min(L.w * 0.7, 420) * 0.36), sw = sh / 0.36, sx = P.cx - sw / 2, sy = L.y + 4 + (room - sh) / 2;
+    c.fillStyle = INK; rr(c, sx - 6, sy - 6, sw + 12, sh + 12, 10); c.fill();
+    c.fillStyle = '#FFFFFF'; rr(c, sx, sy, sw, sh, 6); c.fill();
+    c.fillStyle = '#10B27C'; c.fillRect(sx, sy, sw, sh * 0.24);
+    const fs0 = sh * 0.17;
+    c.fillStyle = '#FFFFFF'; c.font = `900 ${fs0}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(S.mode === 'emergency' ? 'A QUICK ASK' : 'FLOOR 4: WHAT CHANGED', P.cx, sy + sh * 0.12);
+    c.fillStyle = INK; c.font = `italic 900 ${sh * 0.34}px "Barlow Condensed", sans-serif`;
+    c.fillText(S.result || 'Fewer open screens', P.cx, sy + sh * 0.58);
+    if (sh > 70) { c.fillStyle = '#2F6BFF'; c.font = `800 ${sh * 0.13}px "DM Sans", sans-serif`; c.fillText('screens left open, before and after', P.cx, sy + sh * 0.86); }
+
     const shake = S.shake > 0 ? (Math.random() - 0.5) * 14 * S.shake : 0;
     c.save(); c.translate(shake, 0);
+    // chairs along both sides (the board is out of shot; the room is theirs)
+    const seats = [0.12, 0.3, 0.48, 0.66];
+    for (const yy of seats) for (const side of [-1, 1]) {
+      const k = P.k(yy), x = P.x(side < 0 ? -0.08 : 1.08, yy), y = P.y(yy);
+      chair(c, x, y, k * Math.min(1.6, L.w / 500), side);
+    }
     // the table
-    const tg = c.createLinearGradient(L.x, 0, L.x + L.w, 0);
-    tg.addColorStop(0, '#5A3A2A'); tg.addColorStop(0.5, '#7B5237'); tg.addColorStop(1, '#5A3A2A');
-    c.fillStyle = 'rgba(0,0,0,0.35)'; rr(c, L.x - 6, L.y + 6, L.w + 12, L.h, 22); c.fill();
-    c.fillStyle = tg; rr(c, L.x, L.y, L.w, L.h, 22); c.fill();
-    c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 2;
-    for (let i = 1; i < 3; i++) { c.beginPath(); c.moveTo(L.x + (L.w * i) / 3, L.y + 14); c.lineTo(L.x + (L.w * i) / 3, L.y + L.h - 14); c.stroke(); }
-    // danger line
-    const dy = L.y + L.h * 0.84;
-    c.strokeStyle = S.rt - S.flash < 0.4 ? '#FF5E7A' : 'rgba(255,225,77,0.55)'; c.setLineDash([10, 10]); c.lineWidth = 3;
-    c.beginPath(); c.moveTo(L.x + 10, dy); c.lineTo(L.x + L.w - 10, dy); c.stroke(); c.setLineDash([]);
-    const X = (x) => L.x + x * L.w, Y = (y) => L.y + y * L.h;
-    const fs = clamp(L.w / 30, 11, 20);
-    // objects
-    for (const o of S.objs) {
-      const k = easeOutBack(clamp((S.rt - o.born) / 0.3, 0, 1));
-      const hitK = S.rt - o.hit < 0.08 ? 1.06 : 1;
-      c.save(); c.translate(X(o.x), Y(o.y)); c.scale(k * hitK, k * hitK);
+    const tl = P.x(0, -0.12), tr = P.x(1, -0.12), bl = P.x(0, 1.04), br = P.x(1, 1.04), ty = P.y(-0.12), by = P.y(1.04);
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.moveTo(tl - 8, ty + 10); c.lineTo(tr + 8, ty + 10); c.lineTo(br + 14, by + 14); c.lineTo(bl - 14, by + 14); c.closePath(); c.fill();
+    const tg = c.createLinearGradient(0, ty, 0, by);
+    tg.addColorStop(0, '#6B4630'); tg.addColorStop(1, '#93613F');
+    c.fillStyle = tg; c.beginPath(); c.moveTo(tl, ty); c.lineTo(tr, ty); c.lineTo(br, by); c.lineTo(bl, by); c.closePath(); c.fill();
+    // grain and a runner down the middle
+    c.strokeStyle = 'rgba(255,255,255,0.06)'; c.lineWidth = 2;
+    for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(P.x(i / 6, -0.12), ty); c.lineTo(P.x(i / 6, 1.04), by); c.stroke(); }
+    c.fillStyle = 'rgba(255,79,139,0.16)'; c.beginPath(); c.moveTo(P.x(0.38, -0.12), ty); c.lineTo(P.x(0.62, -0.12), ty); c.lineTo(P.x(0.62, 1.04), by); c.lineTo(P.x(0.38, 1.04), by); c.closePath(); c.fill();
+    c.fillStyle = '#4A2F20'; c.beginPath(); c.moveTo(bl, by); c.lineTo(br, by); c.lineTo(br, by + 14); c.lineTo(bl, by + 14); c.closePath(); c.fill();
+    // each absent board member's things
+    seats.forEach((yy, i) => {
+      const k = P.k(yy) * Math.min(1.6, L.w / 500);
+      cup(c, P.x(0.06, yy), P.y(yy), k, ['#FFFFFF', '#FF4F8B', '#2F6BFF', '#FFB800'][i]);
+      pad(c, P.x(0.1, yy + 0.04), P.y(yy + 0.04), k);
+      cup(c, P.x(0.94, yy), P.y(yy), k, ['#14B8A6', '#FFFFFF', '#FF8A1A', '#8E5CF7'][i]);
+      pad(c, P.x(0.9, yy + 0.04), P.y(yy + 0.04), k);
+    });
+    // the line they must not cross
+    const dy = P.y(0.84);
+    c.strokeStyle = S.rt - S.flash < 0.4 ? '#FF5E7A' : 'rgba(255,225,77,0.6)'; c.setLineDash([10, 10]); c.lineWidth = 3;
+    c.beginPath(); c.moveTo(P.x(0.02, 0.84), dy); c.lineTo(P.x(0.98, 0.84), dy); c.stroke(); c.setLineDash([]);
+
+    const base = clamp(L.w / 30, 11, 20);
+    // objections and evidence slide down the table
+    const items = S.objs.slice().sort((a, b) => a.y - b.y);
+    for (const o of items) {
+      const k = P.k(o.y), fs = base * k;
+      const pop = easeOutBack(clamp((S.rt - o.born) / 0.3, 0, 1)) * (S.rt - o.hit < 0.08 ? 1.06 : 1);
+      c.save(); c.translate(P.x(o.x, o.y), P.y(o.y)); c.scale(pop, pop);
       if (o.kind === 'crate') {
-        const w = L.w * 0.2, h = L.h * 0.085;
-        c.fillStyle = INK; rr(c, -w / 2 - 3, -h / 2 - 3, w + 6, h + 6, 10); c.fill();
-        c.fillStyle = '#E3A04B'; rr(c, -w / 2, -h / 2, w, h, 8); c.fill();
-        c.strokeStyle = '#B5651D'; c.lineWidth = 3; c.beginPath(); c.moveTo(-w / 2 + 6, -h / 2 + 6); c.lineTo(w / 2 - 6, h / 2 - 6); c.moveTo(w / 2 - 6, -h / 2 + 6); c.lineTo(-w / 2 + 6, h / 2 - 6); c.stroke();
-        c.fillStyle = '#FFFFFF'; rr(c, -w / 2 + 4, -fs * 0.7, w - 8, fs * 1.4, 6); c.fill();
-        c.fillStyle = INK; c.font = `800 ${fs * 0.85}px "DM Sans", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText(o.E.label, 0, 1);
+        // an evidence folder
+        const w = L.w * 0.2 * k, h = L.w * 0.12 * k;
+        c.fillStyle = 'rgba(18,14,42,0.35)'; c.beginPath(); c.ellipse(0, h * 0.55, w * 0.55, h * 0.18, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = INK; rr(c, -w / 2 - 3, -h / 2 - 3, w + 6, h + 6, 8 * k); c.fill();
+        c.fillStyle = '#E3A04B'; rr(c, -w / 2, -h / 2, w, h, 6 * k); c.fill();
+        c.fillStyle = '#F2C14E'; rr(c, -w / 2, -h / 2 - h * 0.22, w * 0.4, h * 0.3, 4 * k); c.fill();
+        c.fillStyle = '#FFFFFF'; rr(c, -w / 2 + 6 * k, -h * 0.2, w - 12 * k, h * 0.5, 4 * k); c.fill();
+        c.fillStyle = INK; c.font = `800 ${fs * 0.82}px "DM Sans", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(o.E.label, 0, h * 0.05);
+        const ic = { rate: 'clock', dmg: 'star', spread: 'chat' }[o.E.up];
+        c.fillStyle = '#FF8A1A'; c.beginPath(); c.arc(-w / 2 + 2, -h / 2 - 2, fs * 0.8, 0, Math.PI * 2); c.fill();
+        OH.R.icon(c, ic === 'clock' ? 'alert' : ic, -w / 2 + 2, -h / 2 - 2, fs * 0.45, '#FFFFFF');
         badge(c, w / 2 - 2, -h / 2 - 2, o.hp, '#FF8A1A', fs);
       } else {
+        // an objection: a speech card with a tail, redder when it is tougher
         c.font = `800 ${fs * (o.big ? 1.15 : 1)}px "DM Sans", sans-serif`;
         const tw = c.measureText(o.text).width;
-        const w = Math.max(L.w * (o.big ? 0.66 : 0.28), tw + fs * 2.4), h = fs * (o.big ? 3 : 2.4);
+        const w = Math.max(L.w * (o.big ? 0.6 : 0.26) * k, tw + fs * 2.6), h = fs * (o.big ? 3 : 2.4);
+        const tough = clamp(o.max / 30, 0, 1);
+        c.fillStyle = 'rgba(18,14,42,0.3)'; c.beginPath(); c.ellipse(0, h * 0.75, w * 0.45, h * 0.18, 0, 0, Math.PI * 2); c.fill();
         c.fillStyle = INK; rr(c, -w / 2 - 3, -h / 2 - 3, w + 6, h + 6, h / 2); c.fill();
-        c.fillStyle = o.big ? '#FFE14D' : '#FFFFFF'; rr(c, -w / 2, -h / 2, w, h, h / 2); c.fill();
+        c.beginPath(); c.moveTo(-w * 0.1, h / 2); c.lineTo(-w * 0.18, h / 2 + h * 0.4); c.lineTo(w * 0.02, h / 2); c.fill();
+        c.fillStyle = o.big ? '#FFE14D' : `rgb(255,${Math.round(255 - tough * 50)},${Math.round(255 - tough * 60)})`; rr(c, -w / 2, -h / 2, w, h, h / 2); c.fill();
+        c.beginPath(); c.moveTo(-w * 0.1 + 3, h / 2 - 2); c.lineTo(-w * 0.16, h / 2 + h * 0.3); c.lineTo(w * 0.0, h / 2 - 2); c.fill();
         c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle';
         c.fillText(o.text, fs * 0.6, 1);
         badge(c, -w / 2 + fs * 0.9, 0, o.hp, o.big ? '#E8434F' : '#FF4F8B', fs * (o.big ? 1.1 : 1));
       }
       c.restore();
     }
-    // shots: little speech bubbles
-    for (const s of S.shots) {
-      const x = X(s.x), y = Y(s.y), r = clamp(L.w / 70, 5, 10);
+    // her answers: little speech bubbles flying up the table
+    for (const sh of S.shots) {
+      const k = P.k(sh.y), x = P.x(sh.x, sh.y), y = P.y(sh.y), r = clamp(L.w / 70, 5, 10) * k;
       c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = 2;
       rr(c, x - r * 1.3, y - r, r * 2.6, r * 2, r); c.fill(); c.stroke();
-      c.beginPath(); c.moveTo(x - r * 0.3, y + r - 1); c.lineTo(x - r * 0.8, y + r * 1.7); c.lineTo(x + r * 0.3, y + r - 1); c.fill();
       c.fillStyle = '#FF4F8B'; c.fillRect(x - r * 0.7, y - r * 0.15, r * 1.4, r * 0.3);
     }
-    // Zoë, from behind
-    const zs = clamp(L.h / 7, 40, 110);
-    OH.R.drawFigure(c, OH.ZOE.look, X(S.px), Y(0.93), zs, { walk: Math.abs(S.tx - S.px) > 0.01, phase: S.rt * 10, fy: -1, fx: 1, t: S.rt, id: 42 });
+    // Zoë, presenting from the near end
+    const zs = clamp(L.h / 6.2, 44, 120);
+    const zx = P.x(S.px, 0.95), zy = P.y(0.95) + zs * 0.12;
+    c.fillStyle = 'rgba(18,14,42,0.35)'; c.beginPath(); c.ellipse(zx, zy + zs * 0.3, zs * 0.3, zs * 0.08, 0, 0, Math.PI * 2); c.fill();
+    OH.R.drawFigure(c, OH.ZOE.look, zx, zy, zs, { walk: Math.abs(S.tx - S.px) > 0.01, phase: S.rt * 10, fy: -1, fx: 1, t: S.rt, id: 42 });
     // pops
     for (const p of S.pops) {
       const a = (S.rt - p.t0) / 1.2;
       c.save(); c.globalAlpha = a > 0.7 ? (1 - a) / 0.3 : 1;
-      const f = fs * (p.big ? 1.8 : 1.2) * (p.big ? easeOutBack(clamp(a * 5, 0, 1)) : 1);
+      const f = base * P.k(p.y) * (p.big ? 1.8 : 1.2) * (p.big ? easeOutBack(clamp(a * 5, 0, 1)) : 1);
       c.font = `italic 900 ${f}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
       c.lineWidth = Math.max(3, f * 0.2); c.strokeStyle = INK;
-      const y = Y(p.y) - easeOut(Math.min(1, a * 1.5)) * L.h * 0.06;
-      c.strokeText(p.text, X(p.x), y); c.fillStyle = p.col; c.fillText(p.text, X(p.x), y);
+      const y = P.y(p.y) - easeOut(Math.min(1, a * 1.5)) * L.h * 0.06;
+      c.strokeText(p.text, P.x(p.x, p.y), y); c.fillStyle = p.col; c.fillText(p.text, P.x(p.x, p.y), y);
       c.restore();
     }
     c.restore();
@@ -274,7 +349,7 @@
       c.font = `italic 900 ${clamp(L.h / 6, 40, 130)}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.lineWidth = 10; c.strokeStyle = INK; c.fillStyle = '#FFE14D';
       const txt = n > 2 ? 'Ready' : n === 2 ? 'Set' : 'Pitch!';
-      c.strokeText(txt, d.w / 2, L.y + L.h * 0.45); c.fillText(txt, d.w / 2, L.y + L.h * 0.45);
+      c.strokeText(txt, d.w / 2, L.y + L.h * 0.5); c.fillText(txt, d.w / 2, L.y + L.h * 0.5);
     }
   };
   function badge(c, x, y, n, col, fs) {
