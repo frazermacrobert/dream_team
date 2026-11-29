@@ -61,7 +61,29 @@
   }
 
   // ---------- sky and backdrop ----------
-  function sky(c, W, H, t) {
+  let skyCv = null, skyKey = '';
+  function skyCached(c, W, H, t, dpr) {
+    const key = W + '|' + H + '|' + dpr + '|' + Math.round(t / 4);
+    if (skyKey !== key) {
+      skyCv = skyCv || document.createElement('canvas');
+      skyCv.width = Math.ceil(W * dpr); skyCv.height = Math.ceil(H * dpr);
+      const k = skyCv.getContext('2d'); k.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sky(k, W, H, t, true);
+      skyKey = key;
+    }
+    c.drawImage(skyCv, 0, 0, W, H);
+    skyLive(c, W, H);
+  }
+  function skyLive(c, W, H) {
+    const wt = performance.now() / 1000;
+    for (let i = 0; i < 5; i++) {
+      const cx = ((i * 0.27 + wt * (0.006 + i * 0.002)) % 1.3 - 0.15) * W, cy = H * (0.08 + (i % 3) * 0.07);
+      cloud(c, cx, cy, H * (0.05 + (i % 2) * 0.02));
+    }
+    const bt = (wt % 24) / 24;
+    if (bt < 0.5) for (let i = 0; i < 3; i++) bird(c, W * (bt * 2.4 - 0.2) + i * 18, H * 0.16 + Math.sin(wt * 2 + i) * 6 + i * 8, wt + i);
+  }
+  function sky(c, W, H, t, still) {
     const R = OH.Scene.skyAt(t);
     const g = c.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, R[0]); g.addColorStop(0.55, R[1]); g.addColorStop(1, R[2]);
@@ -84,6 +106,15 @@
     }
     // palms
     for (const [fx, sc] of [[0.06, 1], [0.93, 0.85], [0.2, 0.7]]) palm(c, W * fx, H, H * 0.34 * sc, R[4]);
+  }
+  function cloud(c, x, y, r) {
+    c.fillStyle = 'rgba(255,255,255,0.55)';
+    for (const [dx, dy, k] of [[0, 0, 1], [r * 1.1, r * 0.2, 0.8], [-r * 1.1, r * 0.25, 0.75], [r * 0.4, -r * 0.45, 0.7]]) { c.beginPath(); c.arc(x + dx, y + dy, r * k, 0, Math.PI * 2); c.fill(); }
+  }
+  function bird(c, x, y, t) {
+    const f = Math.sin(t * 9) * 4;
+    c.strokeStyle = 'rgba(42,34,96,0.6)'; c.lineWidth = 2; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x - 6, y - f); c.quadraticCurveTo(x - 3, y - 3, x, y); c.quadraticCurveTo(x + 3, y - 3, x + 6, y - f); c.stroke();
   }
   function palm(c, x, base, h, col) {
     c.strokeStyle = col; c.lineCap = 'round';
@@ -195,7 +226,6 @@
       for (let i = 0; i < 3; i++) { c.fillStyle = ['#FF8A3D', '#33CC8C', '#2B59FF', '#FF4F8B'][Math.floor(r() * 4)]; rr(c, X + s * (0.15 + i * 0.26), Y + s * 0.56, s * 0.14, s * 0.16, s * 0.03); c.fill(); }
     }
     // wall clock and a framed print in the desk area
-    clock(c, px(11.55), py(1, WALL - 0.45), s * 0.18);
     // low cut-away side walls
     c.fillStyle = '#E9D6E8';
     c.fillRect(px(0.75), py(1, LOW), s * 0.25, py(map.h - 1) - py(1) + s * LOW * U);
@@ -207,7 +237,17 @@
     c.fillStyle = '#FFFFFF'; c.fillRect(px(0), py(map.h - 1, LOW * 0.6), map.w * s, s * 0.05);
     return (cacheKey = key, cache);
   }
-  function clock(c, x, y, r) {
+  function clock(c, x, y, r, t, alarm) {
+    const hh = (t / 60) % 12, mm = t % 60;
+    c.fillStyle = alarm ? '#FFE0E4' : '#FFFFFF'; circle(c, x, y, r); c.fill();
+    c.strokeStyle = alarm ? '#E8434F' : INK; c.lineWidth = Math.max(1.5, r * 0.14); circle(c, x, y, r); c.stroke();
+    c.lineCap = 'round';
+    const ah = (hh / 12) * Math.PI * 2 - Math.PI / 2, am = (mm / 60) * Math.PI * 2 - Math.PI / 2;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(ah) * r * 0.5, y + Math.sin(ah) * r * 0.5); c.stroke();
+    c.lineWidth = Math.max(1, r * 0.09);
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(am) * r * 0.75, y + Math.sin(am) * r * 0.75); c.stroke();
+  }
+  function clockOld(c, x, y, r) {
     c.fillStyle = '#FFFFFF'; circle(c, x, y, r); c.fill();
     c.strokeStyle = INK; c.lineWidth = Math.max(1.5, r * 0.14); circle(c, x, y, r); c.stroke();
     c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - r * 0.6); c.moveTo(x, y); c.lineTo(x + r * 0.45, y + r * 0.1); c.stroke();
@@ -233,6 +273,8 @@
         continue;
       }
       if (ch === 'T' || ch === 'M') {
+        table.pizza = W.t >= 742 && W.t < 800 && W.mode !== 'build' && W.mode !== 'intro';
+        table.pizzaOpen = W.t >= 746;
         let x2 = x, y2 = y;
         while (map.ch(x2 + 1, y) === ch) x2++;
         while (map.ch(x, y2 + 1) === ch) y2++;
@@ -244,8 +286,8 @@
       if (ch === 'P') out.push({ y: y + 0.7, draw: (c) => plant(c, x + 0.5, y + 0.6, wt, x) });
       if (ch === 'H') out.push({ y: y + 0.9, draw: (c) => shelf(c, x, y) });
       if (ch === 'S' && map.ch(x - 1, y) !== 'S') { let x2 = x; while (map.ch(x2 + 1, y) === 'S') x2++; for (let xx = x; xx <= x2; xx++) seen.add(xx + ',' + y); out.push({ y: y + 0.9, draw: (c) => sofa(c, x, x2, y) }); }
-      if (ch === 'p') out.push({ y: y + 0.9, draw: (c) => printer(c, x, y, wt) });
-      if (ch === 'L') out.push({ y: y + 0.95, draw: (c) => lift(c, x, y) });
+      if (ch === 'p') out.push({ y: y + 0.9, draw: (c) => { const busy = (W.people || []).some((e) => e.present && e.mode === 'do' && Math.hypot(e.x - (x + 0.5), e.y - (y + 0.5)) < 1.3); c.save(); if (busy) c.translate(Math.sin(wt * 50) * v.s * 0.015, 0); printer(c, x, y, wt, busy); c.restore(); } });
+      if (ch === 'L') out.push({ y: y + 0.95, draw: (c) => lift(c, x, y, W) });
     }
     return out;
   }
@@ -308,7 +350,20 @@
     const kitchen = ch === 'T';
     shadowEllipse(c, (x + x2 + 1) / 2, y2 + 0.85, (x2 - x + 1) * 0.5, 0.35, 0.16);
     const b = box(c, x + 0.08, y + 0.1, x2 - x + 0.84, y2 - y + 0.75, 0.48, kitchen ? '#DDA36C' : '#8A5C3E', kitchen ? '#B8784A' : '#5A3A2A', 0.18);
-    if (kitchen) {
+    if (kitchen && table.pizza) {
+      for (let i = 0; i < 3; i++) {
+        const bx = b.X + b.W * 0.12 + (i % 2) * s * 0.06, by = py(y + 0.45 + i * 0.45, 0.48) - i * s * 0.02;
+        c.fillStyle = '#C98B52'; rr(c, bx, by - s * 0.1, b.W * 0.76, s * 0.14, s * 0.02); c.fill();
+        c.fillStyle = '#E3A04B'; rr(c, bx, by - s * 0.14, b.W * 0.76, s * 0.06, s * 0.02); c.fill();
+        c.fillStyle = '#E8434F'; c.font = `900 ${s * 0.09}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText('PIZZA', bx + b.W * 0.38, by - s * 0.03);
+      }
+      if (table.pizzaOpen) {
+        const cx = b.X + b.W / 2, cy = py(y + 1.5, 0.48) - s * 0.2;
+        c.fillStyle = '#F2C14E'; circle(c, cx, cy, s * 0.22); c.fill();
+        c.fillStyle = '#E8434F'; for (let i = 0; i < 5; i++) { circle(c, cx + Math.cos(i * 1.3) * s * 0.12, cy + Math.sin(i * 1.3) * s * 0.1, s * 0.04); c.fill(); }
+      }
+    } else if (kitchen) {
       c.fillStyle = '#FFFFFF'; circle(c, b.X + b.W * 0.35, py(y + 0.6, 0.48), s * 0.09); c.fill();
       c.fillStyle = '#FF4F8B'; rr(c, b.X + b.W * 0.55, py(y + 1.2, 0.48) - s * 0.12, s * 0.14, s * 0.12, s * 0.03); c.fill();
     } else {
@@ -366,21 +421,26 @@
     }
   }
 
-  function printer(c, x, y, wt) {
+  function printer(c, x, y, wt, busy) {
     const s = v.s;
     shadowEllipse(c, x + 0.5, y + 0.8, 0.4, 0.25);
     const b = box(c, x + 0.12, y + 0.3, 0.76, 0.55, 0.62, '#F1EEF8', '#DAD4EC', 0.06);
     c.fillStyle = '#3B3F6B'; rr(c, b.X + s * 0.1, b.yTop + s * 0.05, b.W - s * 0.2, s * 0.1, s * 0.03); c.fill();
-    c.fillStyle = '#FFFFFF'; c.fillRect(b.X + s * 0.2, b.yFrontTop + s * 0.06, b.W - s * 0.4, s * 0.08);
+    c.fillStyle = '#FFFFFF'; c.fillRect(b.X + s * 0.2, b.yFrontTop + s * 0.06, b.W - s * 0.4, s * (busy ? 0.08 + ((wt * 0.8) % 1) * 0.12 : 0.08));
     c.fillStyle = '#33CC8C'; circle(c, b.X + b.W - s * 0.12, b.yFrontTop + s * 0.22, s * 0.035); c.fill();
   }
 
-  function lift(c, x, y) {
+  let liftOpen = 0;
+  function lift(c, x, y, W) {
     const s = v.s;
+    const near = (W.people || []).some((e) => e.present && Math.hypot(e.x - (x + 0.5), e.y - (y + 0.5)) < 1.6);
+    liftOpen += ((near ? 1 : 0) - liftOpen) * 0.12;
     const X = px(x + 0.25), top = py(y + 0.1, 1.5), base = py(y + 0.95);
     c.fillStyle = '#7C86B8'; rr(c, X - s * 0.05, top, s * 0.62, base - top, s * 0.06); c.fill();
-    c.fillStyle = '#C9CFEA'; c.fillRect(X + s * 0.04, top + s * 0.08, s * 0.22, base - top - s * 0.1); c.fillRect(X + s * 0.29, top + s * 0.08, s * 0.22, base - top - s * 0.1);
-    c.fillStyle = '#FFB800'; circle(c, X + s * 0.27, top - s * 0.06, s * 0.05); c.fill();
+    c.fillStyle = '#FFE9B8'; c.fillRect(X + s * 0.04, top + s * 0.08, s * 0.47, base - top - s * 0.1); // warm light inside
+    const dw = s * 0.22 * (1 - liftOpen * 0.85);
+    c.fillStyle = '#C9CFEA'; c.fillRect(X + s * 0.04, top + s * 0.08, dw, base - top - s * 0.1); c.fillRect(X + s * 0.51 - dw, top + s * 0.08, dw, base - top - s * 0.1);
+    c.fillStyle = near ? '#33CC8C' : '#FFB800'; circle(c, X + s * 0.27, top - s * 0.06, s * 0.05); c.fill();
   }
 
   // the pod: desks with screens, and each person's things on their side
@@ -608,7 +668,10 @@
     const sitting = e.mode === 'do' && e.state === 'desk';
     c.save();
     if (e.habit) { c.fillStyle = 'rgba(16,178,124,0.35)'; c.beginPath(); c.ellipse(x, y, s * 0.36, s * 0.36 * K, 0, 0, Math.PI * 2); c.fill(); }
-    const r = OH.R.drawFigure(c, e.look, x, y - (sitting ? s * 0.06 : 0), s * FIG, { walk: e.mode === 'walk', phase: e.walkPhase, sitting, fy: e.fy, fx: e.fx, t: wt, id: e.id, champion: e.champion });
+    let m = e.mood && e.moodUntil > (W.rt || 0) ? e.mood : null;
+    if (!m && e.trip && e.mode === 'walk' && (e.trip.rush || e.trip.deadline)) m = 'rush';
+    if (!m && e.zoeHappy) m = 'happy';
+    const r = OH.R.drawFigure(c, e.look, x, y - (sitting ? s * 0.06 : 0), s * FIG, { walk: e.mode === 'walk', phase: e.walkPhase, sitting, fy: e.fy, fx: e.fx, t: wt, id: e.id, champion: e.champion, typing: sitting && e.desk && e.desk.screen === 'active', mood: m });
     c.restore();
     return r;
   }
@@ -616,8 +679,9 @@
   // ---------- the frame ----------
   S.draw = function (c, W, cw, ch, dpr, ui) {
     const wt = performance.now() / 1000;
-    sky(c, cw, ch, W.t);
+    skyCached(c, cw, ch, W.t, dpr);
     c.drawImage(staticLayer(W, cw, ch, dpr), 0, 0, cw, ch);
+    shafts(c, W, wt);
     // the habit board on the back wall
     if (W.habitBoard) habitBoard(c, W);
     // things in depth order
@@ -632,11 +696,57 @@
       if (it.person) { const r = person(c, it.person, wt, W); heads.push({ x: px(it.person.x), y: r.headY, it }); }
       else it.draw(c);
     }
+    // the clock on the wall follows the day, and turns red near the 4pm deadline
+    clock(c, px(11.55), py(1, WALL - 0.45), v.s * 0.18, W.t, W.t >= 870 && W.t < 960 && (W.mode === 'live' || W.mode === 'observe'));
     // light from the windows, and the time of day
     const tint = OH.Scene.tintAt(W.t);
     if (tint) { c.fillStyle = tint; c.fillRect(px(0), py(1, WALL), W.map.w * v.s, py(W.map.h - 0.4) - py(1, WALL)); }
     S.heads = heads;
   };
+  // sunlight falls through the windows onto the floor; it slants more as the day goes on
+  let shCv = null, shKey = '';
+  function shafts(c, W, wt) {
+    const cw = c.canvas.width, chh = c.canvas.height, dpr = cw / Math.max(1, window.innerWidth);
+    const key = [cw, chh, v.s.toFixed(1), v.ox.toFixed(0), v.oy.toFixed(0), Math.round((W.t || 600) / 6)].join('|');
+    if (shKey !== key) {
+      shCv = shCv || document.createElement('canvas');
+      shCv.width = cw; shCv.height = chh;
+      const k = shCv.getContext('2d'); k.setTransform(dpr, 0, 0, dpr, 0, 0); k.clearRect(0, 0, cw, chh);
+      shaftLight(k, W);
+      shKey = key;
+    }
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(shCv, 0, 0); c.restore();
+    dust(c, W, wt);
+  }
+  function shaftLight(c, W) {
+    const s = v.s, map = W.map, t = W.t || 600;
+    const k = clamp((t - 540) / 480, 0, 1);
+    const lean = lerp(-0.9, 1.6, k), warm = k > 0.6;
+    const alpha = 0.24 - 0.06 * Math.abs(k - 0.4);
+    c.save();
+    for (let x = 6; x < map.w - 1; x++) {
+      if (map.ch(x, 1) === 'K' || map.ch(x, 1) === 'C' || map.ch(x, 1) === 'w' || map.ch(x, 1) === 'H') continue;
+      const x0 = px(x + 0.15), x1 = px(x + 0.85), y0 = py(1), y1 = py(map.h - 1.3);
+      const g = c.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, warm ? `rgba(255,196,140,${alpha})` : `rgba(255,250,225,${alpha})`); g.addColorStop(1, 'rgba(255,240,210,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y0); c.lineTo(x1 + lean * s, y1); c.lineTo(x0 + lean * s, y1); c.closePath(); c.fill();
+    }
+    c.restore();
+  }
+  function dust(c, W, wt) {
+    const s = v.s, map = W.map, t = W.t || 600;
+    const lean = lerp(-0.9, 1.6, clamp((t - 540) / 480, 0, 1));
+    c.save();
+    c.fillStyle = 'rgba(255,255,255,0.55)';
+    for (let i = 0; i < 18; i++) {
+      const fx = 6.3 + ((i * 1.37) % (map.w - 8)), fy = 1.4 + ((i * 0.73 + wt * 0.05) % 3.2);
+      const sx = px(fx + (fy - 1) * lean / 4 + Math.sin(wt * 0.5 + i) * 0.1), sy = py(fy, 0.6 + Math.sin(wt * 0.7 + i) * 0.2);
+      c.globalAlpha = 0.35 + 0.35 * Math.sin(wt * 1.3 + i);
+      c.beginPath(); c.arc(sx, sy, Math.max(1, s * 0.018), 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
+  }
   S.tintAt = function (t) {
     if (t < 600) return `rgba(120,170,255,${0.08 * clamp(1 - (t - 520) / 80, 0, 1)})`;
     if (t < 880) return null;

@@ -26,12 +26,15 @@
       <div class="hud-right">
         <div id="hudOwned" class="owned reveal"></div>
         <div class="pillbox budget reveal" id="hudBudget"><span class="pi coin"></span><b id="hudBudgetV">60</b></div>
+        <button id="btnSound" class="iconbtn sound" aria-label="Sound on or off"></button>
         <button id="btnSpeed" class="speedbtn reveal" aria-label="Simulation speed">1×</button>
       </div>
     </header>
 
     <div id="dock" class="hidden"></div>
     <div id="ring" class="hidden"></div>
+    <div id="stamp" class="hidden"></div>
+    <div id="confetti"></div>
     <div id="presHint" class="hidden"></div>
     <div id="pitchHud" class="hidden"></div>
 
@@ -60,6 +63,7 @@
         </div>
         <div class="tower" id="tower" aria-label="Choose a floor"></div>
       </div>
+      <button class="iconbtn sound startsound" id="btnSoundStart" aria-label="Sound on or off"></button>
       <button class="linkbtn" id="btnReset">Reset progress</button>
     </section>
 
@@ -91,6 +95,7 @@
 
   <script src="js/util.js"></script>
   <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
   <script src="js/sim.js"></script>
   <script src="js/render.js"></script>
   <script src="js/scene.js"></script>

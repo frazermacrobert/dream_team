@@ -354,6 +354,7 @@
   function floatText(text, x, y, col, size) { G.floats.push({ text, x, y, col: col || '#FFFFFF', t0: G.rt, dur: size === 'xl' ? 1.6 : 1.2, size: size || 'm' }); }
   function fx(type, x, y, o) { G.fx.push(Object.assign({ type, x, y, t0: G.rt }, o || {})); }
   function bubble(e, icon, dur) { e.bubble = { icon, t0: G.rt, dur: dur || 1.4 }; }
+  function mood(e, m, dur) { e.mood = m; e.moodUntil = G.rt + (dur || 1.6); }
   function say(e, text) {
     // one speech bubble on screen at a time keeps the board readable
     if (G.people.some((p) => p !== e && p.say && G.rt - p.say.t0 < p.say.dur)) return;
@@ -399,7 +400,7 @@
     const where = { kitchen: tr.lunch ? 'heads off for lunch' : 'pops out for a coffee', lift: 'heads out for lunch', printer: 'goes to the printer', meeting: 'rushes to a meeting' }[tr.dest];
     if (o.kind === 'desk') {
       d.screen = 'locked';
-      fx('lock', ex, ey);
+      fx('lock', ex, ey); notify('lock', { e }); mood(e, 'happy', 1.2);
       if (o.cause !== 'self' && o.cause !== 'habit') {
         glow(o.ref); fx('beam', ex, ey, { from: o.ref && Sim.slotById(G.L, o.ref.slot), fam: OH.INTERVENTIONS[o.cause].fam });
         if (G.mode === 'live') { slow('save', 3); G.tally.saved++; fx('badge', e.x, e.y, { k: o.cause }); }
@@ -411,6 +412,7 @@
     } else {
       d.screen = 'unlocked';
       fx('unlock', ex, ey);
+      if (o.kind === 'open') notify('unlock', { e });
       if (o.kind === 'open') {
         G.live.push({ e, tr, t0: G.t, until: G.t + CFG.LIVE_WINDOW });
         if (G.mode === 'observe') {
@@ -432,12 +434,13 @@
     walkTo(e, pathFrom(e, e.desk.sx, e.desk.sy), () => {
       e.desk.screen = 'locked';
       e.x = e.desk.sx + 0.5; e.y = e.desk.sy + 0.5;
-      fx('lock', e.desk.x + 0.5, e.desk.y + 0.5);
+      fx('lock', e.desk.x + 0.5, e.desk.y + 0.5); notify('lock', { e }); mood(e, 'happy', 1.4);
       say(e, any(OH.LINES.locked, tr.id + 1));
       checkHabit(e);
       walkTo(e, OH.astar(G.map, e.desk.sx, e.desk.sy, tr.spot.x, tr.spot.y) || [], () => arrive(e, tr));
     });
     bubble(e, why === 'nudge' ? 'phone' : 'alert', 1.2);
+    mood(e, 'worried', 1.3);
   }
 
   function checkHabit(e) {
@@ -447,6 +450,7 @@
       // stagger labels so two habits at once never print over each other
       const recent = G.floats.filter((f) => f.text === 'HABIT!' && G.rt - f.t0 < 0.9).length;
       floatText('HABIT!', e.x, e.y - 1.3 - recent * 0.55, '#3DF5B0', 'l');
+      mood(e, 'happy', 2.2);
       notify('habit', { e });
     }
     if (G.plan.some((p) => p.k === 'wall' && p.round <= G.round)) G.wallStars++;
@@ -512,6 +516,8 @@
       else e.pendingTrip = tr;
     }
     nudgeTick(G.ctx, G.t, G.round);
+    if (!G.pizzaSaid && G.t >= 742) { G.pizzaSaid = true; notify('pizza'); }
+    if (!G.deadlineSaid && G.t >= 870) { G.deadlineSaid = true; notify('deadline'); }
     for (let i = G.live.length - 1; i >= 0; i--) {
       if (G.t < G.live[i].until) continue;
       const e = G.live[i].e;
@@ -530,7 +536,7 @@
       if (e.state === 'desk' && e.mode === 'do' && G.t >= e.P.home && !e.pendingTrip && !G.queue.some((q) => q.person === e.id)) goHome(e);
       if (e.autoAt && G.t >= e.autoAt) {
         e.autoAt = null; e.desk.screen = 'locked';
-        fx('autolock', e.desk.x + 0.5, e.desk.y + 0.5); glow(e.o.ref);
+        fx('autolock', e.desk.x + 0.5, e.desk.y + 0.5); glow(e.o.ref); notify('lock', { e });
         coin(e.o.coins, e.desk.x + 0.5, e.desk.y);
       }
       if (e.mode === 'walk') stepWalk(e, dt);

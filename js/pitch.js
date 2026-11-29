@@ -103,6 +103,7 @@
         const a = n === 1 ? 0 : (i / (n - 1) - 0.5) * 0.34 * (n > 3 ? 1.3 : 1);
         S.shots.push({ x: S.px, y: 0.86, vx: Math.sin(a) * 1.1, vy: -1.25, born: S.rt });
       }
+      if (OH.Audio) OH.Audio.shoot();
     }
     // shots
     const lane = layout();
@@ -114,7 +115,7 @@
       o.y += speed * dt * (o.big ? 0.7 : o.kind === 'crate' ? 0.9 : 1);
       if (o.y > 0.84 && !o.gone) {
         o.gone = true;
-        if (o.kind === 'obj') { S.support--; S.shake = 0.4; S.flash = S.rt; pop(o.x, 0.84, o.text + ' got through', '#FF8FA3'); }
+        if (o.kind === 'obj') { S.support--; S.shake = 0.4; S.flash = S.rt; if (OH.Audio) OH.Audio.thud(); pop(o.x, 0.84, o.text + ' got through', '#FF8FA3'); }
       }
     }
     // collisions
@@ -125,7 +126,7 @@
         const hw = (o.big ? 0.36 : o.kind === 'crate' ? 0.11 : 0.15), hh = o.big ? 0.05 : 0.04;
         if (Math.abs(s.x - o.x) < hw && Math.abs(s.y - o.y) < hh) {
           s.dead = true;
-          o.hp -= S.up.dmg; o.hit = S.rt;
+          o.hp -= S.up.dmg; o.hit = S.rt; if (OH.Audio) OH.Audio.hit();
           if (o.hp <= 0) {
             o.gone = true;
             if (o.kind === 'crate') {
@@ -134,10 +135,10 @@
               if (u === 'rate') S.up.rate = Math.min(2.4, S.up.rate + 0.35);
               if (u === 'dmg') S.up.dmg += 1;
               if (u === 'spread') S.up.spread = Math.min(5, S.up.spread + 2);
-              pop(o.x, o.y, o.E.msg + '!', '#FFE14D', true);
+              pop(o.x, o.y, o.E.msg + '!', '#FFE14D', true); if (OH.Audio) OH.Audio.place();
             } else {
               S.cleared++; S.score += o.max;
-              pop(o.x, o.y, o.big ? 'Answered!' : '+' + o.max, '#FFFFFF', o.big);
+              pop(o.x, o.y, o.big ? 'Answered!' : '+' + o.max, '#FFFFFF', o.big); if (OH.Audio) OH.Audio.pop();
             }
           }
           break;

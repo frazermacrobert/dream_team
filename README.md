@@ -31,6 +31,8 @@ Replays rotate through six hand-checked days, so the pins and people move about.
 
 Floors 14, 9 and G appear in the tower as coming soon. Level 2 (reception and tailgating) is next.
 
+**Sound** is on by default and starts with your first click. The speaker button (or `M`) mutes it.
+
 **Presenter mode** (tick it on the start screen): `N` moves to the next step (starts the day, skips to the end of a round, starts the next round), `Space` pauses, number keys pick ring options and buttons, `F` changes speed.
 
 ## Project layout
@@ -41,7 +43,8 @@ style.css       interface styles
 js/util.js      helpers: seeded random numbers, pathfinding, storage
 js/data.js      tuning, effect sizes, the map, people, interventions and levels
 js/sim.js       the day: itinerary, the decision model, scoring, the live day
-js/scene.js     the office, drawn in a tilted three-quarter view
+js/scene.js     the office, drawn in a tilted three-quarter view, with ambient life
+js/audio.js     sound, synthesised with Web Audio (effects, room tone, a soft chord bed)
 js/render.js    the game layer on top: pins, markers, effects, speech, plus shared drawing helpers
 js/pitch.js     the board pitch mini-game
 js/ui.js        the flow of a level, HUD, planning on foot, screens, input

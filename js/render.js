@@ -172,8 +172,21 @@
     // arms
     const as = walking ? Math.sin(o.phase) * 0.06 * sc : 0;
     c.fillStyle = L.skin;
-    circle(c, px - 0.27 * sc, by + 0.18 * sc + as, 0.065 * sc); c.fill();
-    circle(c, px + 0.27 * sc, by + 0.18 * sc - as, 0.065 * sc); c.fill();
+    if (o.typing) {
+      // hands forward on the keyboard, tapping away
+      const tl = Math.max(0, Math.sin(o.t * 17 + (o.id || 0))) * 0.035 * sc, tr = Math.max(0, Math.sin(o.t * 15 + 1.7 + (o.id || 0))) * 0.035 * sc;
+      const fwd = back ? -0.05 : 0.08;
+      circle(c, px - 0.17 * sc, by + (0.2 + fwd) * sc - tl, 0.065 * sc); c.fill();
+      circle(c, px + 0.17 * sc, by + (0.2 + fwd) * sc - tr, 0.065 * sc); c.fill();
+    } else if (o.mood === 'happy' && !walking) {
+      // a little cheer
+      const up = Math.abs(Math.sin(o.t * 8)) * 0.05 * sc;
+      circle(c, px - 0.3 * sc, by - 0.02 * sc - up, 0.065 * sc); c.fill();
+      circle(c, px + 0.3 * sc, by - 0.02 * sc - up, 0.065 * sc); c.fill();
+    } else {
+      circle(c, px - 0.27 * sc, by + 0.18 * sc + as, 0.065 * sc); c.fill();
+      circle(c, px + 0.27 * sc, by + 0.18 * sc - as, 0.065 * sc); c.fill();
+    }
     // torso
     c.fillStyle = L.top;
     rr(c, px - 0.24 * sc, by - 0.02 * sc, 0.48 * sc, 0.34 * sc, 0.13 * sc); c.fill();
@@ -208,7 +221,17 @@
       c.fillStyle = INK;
       if (blink) { c.fillRect(hx - 0.09 * sc + look, hy + 0.02 * sc, 0.06 * sc, 0.015 * sc); c.fillRect(hx + 0.04 * sc + look, hy + 0.02 * sc, 0.06 * sc, 0.015 * sc); }
       else { circle(c, hx - 0.065 * sc + look, hy + 0.03 * sc, 0.03 * sc); c.fill(); circle(c, hx + 0.065 * sc + look, hy + 0.03 * sc, 0.03 * sc); c.fill(); }
-      c.fillStyle = 'rgba(255,90,120,0.35)'; circle(c, hx - 0.12 * sc, hy + 0.09 * sc, 0.035 * sc); c.fill(); circle(c, hx + 0.12 * sc, hy + 0.09 * sc, 0.035 * sc); c.fill();
+      c.fillStyle = o.mood === 'happy' ? 'rgba(255,90,120,0.55)' : 'rgba(255,90,120,0.35)'; circle(c, hx - 0.12 * sc, hy + 0.09 * sc, 0.035 * sc); c.fill(); circle(c, hx + 0.12 * sc, hy + 0.09 * sc, 0.035 * sc); c.fill();
+      // mouth and brows show how they feel
+      c.strokeStyle = INK; c.fillStyle = INK; c.lineWidth = Math.max(1, 0.022 * sc); c.lineCap = 'round';
+      const my = hy + 0.11 * sc, mx = hx + look;
+      if (o.mood === 'happy') { c.beginPath(); c.arc(mx, my - 0.02 * sc, 0.045 * sc, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke(); }
+      else if (o.mood === 'worried') {
+        c.beginPath(); c.ellipse(mx, my, 0.022 * sc, 0.028 * sc, 0, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.moveTo(hx - 0.1 * sc + look, hy - 0.03 * sc); c.lineTo(hx - 0.04 * sc + look, hy - 0.055 * sc);
+        c.moveTo(hx + 0.1 * sc + look, hy - 0.03 * sc); c.lineTo(hx + 0.04 * sc + look, hy - 0.055 * sc); c.stroke();
+      } else if (o.mood === 'rush') { c.beginPath(); c.moveTo(mx - 0.03 * sc, my); c.lineTo(mx + 0.03 * sc, my + 0.006 * sc); c.stroke(); }
+      else { c.beginPath(); c.arc(mx, my - 0.015 * sc, 0.025 * sc, 0.2 * Math.PI, 0.8 * Math.PI); c.stroke(); }
       if (L.acc === 'glasses') {
         c.strokeStyle = INK; c.lineWidth = Math.max(1, 0.025 * sc);
         circle(c, hx - 0.065 * sc + look, hy + 0.03 * sc, 0.055 * sc); c.stroke(); circle(c, hx + 0.065 * sc + look, hy + 0.03 * sc, 0.055 * sc); c.stroke();
@@ -594,18 +617,29 @@
         return true;
       }
       case 'coin': {
-        if (age > 1.1) return false;
-        const k = easeOut(clamp(age / 1.1, 0, 1));
-        const yy = y - k * s * 1.1, sc = easeOutBack(clamp(age / 0.25, 0, 1));
-        c.save(); c.globalAlpha = age > 0.8 ? (1.1 - age) / 0.3 : 1;
-        const r = Math.max(9, s * 0.2) * sc;
-        c.fillStyle = '#C98A00'; circle(c, x, yy + 2, r); c.fill();
-        c.fillStyle = '#FFB800'; circle(c, x, yy, r); c.fill();
-        c.strokeStyle = '#FFE08A'; c.lineWidth = Math.max(1.5, r * 0.18); circle(c, x, yy, r * 0.55); c.stroke();
-        const fs = Math.max(13, s * 0.3);
-        c.font = `italic 900 ${fs}px "Barlow Condensed", sans-serif`; c.textAlign = 'left'; c.textBaseline = 'middle';
-        c.lineWidth = Math.max(3, fs * 0.22); c.strokeStyle = INK; c.lineJoin = 'round';
-        c.strokeText('+' + f.n, x + r * 1.2, yy); c.fillStyle = '#FFE14D'; c.fillText('+' + f.n, x + r * 1.2, yy);
+        // pop up, then fly into the wallet in the top bar
+        const T = R.coinTarget, popT = 0.3, flyT = 0.55;
+        if (age > popT + flyT + 0.05) return false;
+        const r0 = Math.max(9, s * 0.2);
+        let cx = x, cy = y - s * 0.9 * easeOut(clamp(age / popT, 0, 1)), sc = easeOutBack(clamp(age / 0.2, 0, 1)), label = true;
+        if (age > popT && T) {
+          const k = clamp((age - popT) / flyT, 0, 1), e2 = k * k;
+          const sx = x, sy = y - s * 0.9;
+          cx = lerp(sx, T.x, e2); cy = lerp(sy, T.y, e2) - Math.sin(k * Math.PI) * s * 1.2;
+          sc = 1 - k * 0.4; label = k < 0.25;
+          if (k >= 1 && !f.landed) { f.landed = true; if (R.onCoinLand) R.onCoinLand(); }
+        } else if (age > popT && !T) return age < 1.1;
+        const r = r0 * sc;
+        c.save();
+        c.fillStyle = '#C98A00'; circle(c, cx, cy + 2, r); c.fill();
+        c.fillStyle = '#FFB800'; circle(c, cx, cy, r); c.fill();
+        c.strokeStyle = '#FFE08A'; c.lineWidth = Math.max(1.5, r * 0.18); circle(c, cx, cy, r * 0.55); c.stroke();
+        if (label) {
+          const fs = Math.max(13, s * 0.3);
+          c.font = `italic 900 ${fs}px "Barlow Condensed", sans-serif`; c.textAlign = 'left'; c.textBaseline = 'middle';
+          c.lineWidth = Math.max(3, fs * 0.22); c.strokeStyle = INK; c.lineJoin = 'round';
+          c.strokeText('+' + f.n, cx + r * 1.2, cy); c.fillStyle = '#FFE14D'; c.fillText('+' + f.n, cx + r * 1.2, cy);
+        }
         c.restore();
         return true;
       }

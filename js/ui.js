@@ -1,7 +1,7 @@
 /* OFFICE HOURS: the flow of a level, the board and panel layout, building, rounds and screens */
 (function () {
   const OH = window.OH;
-  const { fmtTime, clamp, dist } = OH;
+  const { fmtTime, clamp, dist, lerp } = OH;
   const CFG = OH.CFG, I = OH.INTERVENTIONS;
   const $ = (id) => document.getElementById(id);
 
@@ -16,6 +16,8 @@
     champ: SVG('<circle cx="11" cy="7.5" r="3.6" fill="#fff"/><path d="M3.5 21.5c0-4.4 3.3-7.5 7.5-7.5s7.5 3.1 7.5 7.5z" fill="#fff"/><path d="M19 2.5l.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1L16 4.7l2.1-.3z" fill="#fff" stroke-width="1"/>'),
     wall: SVG('<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M8 21l2-4M16 21l-2-4"/><path d="M8 8.5l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7L5.5 10.3l1.7-.2z" fill="#fff" stroke-width="1"/><path d="M13 9h4M13 12h3"/>'),
     huddle: SVG('<circle cx="6" cy="9" r="2.6" fill="#fff"/><circle cx="12" cy="7" r="2.6" fill="#fff"/><circle cx="18" cy="9" r="2.6" fill="#fff"/><path d="M2 19c0-3 2-5 4-5s4 2 4 5M8 17c0-3 2-5 4-5s4 2 4 5M14 19c0-3 2-5 4-5s4 2 4 5"/>'),
+    soundOn: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="#120E2A"/><path d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" stroke="#120E2A" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>',
+    soundOff: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="#120E2A"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="#E8434F" stroke-width="2.4" stroke-linecap="round"/></svg>',
     nudge: SVG('<path d="M3 10v4h3l8 5V5L6 10z" fill="#fff"/><path d="M17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11"/>'),
     coin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#FFB800" stroke="#C98A00" stroke-width="2"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#FFE08A" stroke-width="2"/></svg>',
     pin: '<svg viewBox="0 0 24 24"><path d="M12 22s-7-7.2-7-12.2A7 7 0 0119 9.8C19 14.8 12 22 12 22z" fill="#E8434F" stroke="#120E2A" stroke-width="1.6"/><circle cx="12" cy="9.8" r="2.8" fill="#fff"/></svg>',
@@ -61,6 +63,14 @@
       <div><b>Nudge</b>Tap anyone who walks off with an orange screen. Nudges recharge.</div>
       <div><b>Stars</b>Fewer open screens and more habits than day one. Unspent coins earn a bonus if you pass.</div>`;
     bindInput();
+    const sIcon = () => { const i = OH.Audio.enabled() ? ICON.soundOn : ICON.soundOff; $('btnSound').innerHTML = i; $('btnSoundStart').innerHTML = i; };
+    sIcon();
+    $('btnSound').onclick = $('btnSoundStart').onclick = (ev) => { ev.stopPropagation(); OH.Audio.toggle(); sIcon(); soundForPhase(); };
+    UI.sIcon = sIcon;
+    const wake = () => { OH.Audio.unlock(); soundForPhase(); };
+    window.addEventListener('pointerdown', wake, true);
+    window.addEventListener('keydown', (e) => { wake(); if ((e.key === 'm' || e.key === 'M') && phase !== 'pitch') { OH.Audio.toggle(); sIcon(); soundForPhase(); } }, true);
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn, .flr, .packbtn')) OH.Audio.click(); }, true);
     window.addEventListener('resize', () => { UI.layout(); checkRotate(); });
     window.addEventListener('orientationchange', () => setTimeout(() => { UI.layout(); checkRotate(); }, 200));
     document.addEventListener('visibilitychange', () => { if (document.hidden && (phase === 'observe' || phase === 'live')) openPause(); });
@@ -115,6 +125,7 @@
     ['scrPause', 'scrScore', 'scrPitch'].forEach((id) => $(id).classList.add('hidden'));
     L = null; W = null; P = null; G = null; OH.Sim.G = null;
     setPhase('start');
+    startAttract();
     $('scrStart').classList.remove('hidden');
     const t = $('tower');
     t.innerHTML = '<div class="roof">The Meridian</div>' + OH.FLOORS.map((F) => {
@@ -133,8 +144,21 @@
     $('presToggle').onchange = (e) => { presenter = e.target.checked; OH.store.set('oh.presenter', presenter); };
   };
 
+  function soundForPhase() {
+    if (!OH.Audio) return;
+    OH.Audio.room(['intro', 'observe', 'live'].includes(phase));
+    OH.Audio.music(['start', 'summary', 'build', 'score'].includes(phase));
+  }
+  // the start screen: day one plays quietly behind the title
+  function startAttract() {
+    const La = OH.Sim.newLevel(Object.assign({}, OH.LEVELS[0]));
+    W = OH.Sim.startDay(La, 'observe');
+    W.attract = true;
+    W.t = 600; // start mid-morning, when people are about
+  }
   function setPhase(p) {
     phase = p;
+    setTimeout(soundForPhase, 0);
     document.body.dataset.phase = p;
     const playing = p !== 'start' && p !== 'pitch';
     $('hud').classList.toggle('hidden', !playing);
@@ -200,7 +224,7 @@
     const e = intro.e;
     if (intro.stage === 'sit' && intro.t > 1.8) {
       intro.stage = 'walk';
-      e.desk.screen = 'unlocked';
+      e.desk.screen = 'unlocked'; OH.Audio.unlock2();
       W.fx.push({ type: 'unlock', x: e.desk.x + 0.5, y: e.desk.y + 0.5, t0: W.rt });
       e.path = (OH.astar(L.map, e.desk.sx, e.desk.sy, 5, 3) || []).slice(0, 3);
       e.mode = 'walk'; e.hint = true;
@@ -220,9 +244,9 @@
       if (intro.stage === 'back') {
         intro.stage = 'done';
         e.x = e.desk.sx + 0.5; e.y = e.desk.sy + 0.5; e.fy = -1;
-        e.desk.screen = 'locked';
+        e.desk.screen = 'locked'; OH.Audio.lock();
         W.fx.push({ type: 'lock', x: e.desk.x + 0.5, y: e.desk.y + 0.5, t0: W.rt });
-        e.say = { text: 'Locked. Thanks!', t0: W.rt, dur: 2 };
+        e.say = { text: 'Locked. Thanks!', t0: W.rt, dur: 2 }; e.mood = 'happy'; e.moodUntil = W.rt + 3;
         dock(`<div class="dk-main"><div class="dk-k">That's a nudge</div><h3>The right prompt, at the right moment</h3><p>Now watch a whole day on this floor and see where it goes wrong.</p></div>
           <div class="dk-act"><button class="btn hot" id="dkGo"><kbd>N</kbd> Watch day one</button></div>`);
         $('dkGo').onclick = () => beginObserve(true);
@@ -235,8 +259,8 @@
     intro.stage = 'back';
     W.live = []; e.hint = false; e.hitFlash = W.rt;
     W.fx.push({ type: 'catch', x: e.x, y: e.y, t0: W.rt });
-    W.fx.push({ type: 'coin', x: e.x, y: e.y - 0.6, t0: W.rt, n: 3 });
-    e.say = { text: 'Oops! Going back.', t0: W.rt, dur: 1.6 };
+    W.fx.push({ type: 'coin', x: e.x, y: e.y - 0.6, t0: W.rt, n: 3 }); OH.Audio.nudge(); setTimeout(OH.Audio.coin, 120);
+    e.say = { text: 'Oops! Going back.', t0: W.rt, dur: 1.6 }; e.mood = 'worried'; e.moodUntil = W.rt + 1.3;
     e.path = OH.astar(L.map, Math.floor(e.x), Math.floor(e.y), e.desk.sx, e.desk.sy) || [];
     e.mode = 'walk';
     dock(`<div class="dk-main"><div class="dk-k">Nice</div><h3>${e.first} heads back to lock up</h3><p>Coins come from things that work.</p></div>`);
@@ -377,6 +401,10 @@
     G.ghostPins = pinsFor(round);
     W = G;
     setPhase('live');
+    const R = CFG.ROUNDS[round];
+    holdFor(1100);
+    stamp(R.name, ['Fresh start', 'Pizza at 12:30', 'The 4pm deadline'][round], ['#2F6BFF', '#FF8A1A', '#E8434F'][round], 1100);
+    OH.Audio.round();
     liveDock();
     hud();
   }
@@ -436,7 +464,7 @@
     if (phase !== 'build') return;
     const packs = L.plan.filter((p) => p.k === 'nudges').length;
     if (L.budget < I.nudges.cost || packs >= 2) { $('dkPack').classList.add('shake'); setTimeout(() => $('dkPack') && $('dkPack').classList.remove('shake'), 400); return; }
-    L.budget -= I.nudges.cost;
+    L.budget -= I.nudges.cost; OH.Audio.spend();
     L.plan.push({ k: 'nudges', slot: null, round });
     G.fx.push({ type: 'coinSpend', x: P.zoe.x, y: P.zoe.y - 1, t0: G.rt, n: I.nudges.cost });
     hud(); renderOwned(); buildDock();
@@ -512,6 +540,7 @@
     const D = I[o.k];
     if (D.cost > L.budget) { const b = $('ring').querySelectorAll('.ro')[i]; b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); return; }
     L.budget -= D.cost;
+    OH.Audio.place();
     L.plan.push({ k: o.k, slot: slot.id, round, born: G.rt });
     G.fx.push({ type: 'drop', x: slot.x, y: slot.y, t0: G.rt });
     G.fx.push({ type: 'coinSpend', x: slot.x, y: slot.y - 0.8, t0: G.rt, n: D.cost });
@@ -591,6 +620,11 @@
       </div>`;
     $('scrScore').classList.remove('hidden');
     $('scrScore').scrollTop = 0;
+    for (let k = 0; k < sc.stars; k++) setTimeout(() => OH.Audio.star(k), 250 + k * 220);
+    if (!sc.stars) setTimeout(OH.Audio.fail, 300);
+    if (sc.stars === 3) setTimeout(confetti, 700);
+    const tot = $('scoreCard').querySelector('.sc2-wallet .tot b');
+    if (tot) { const end = +tot.textContent; let v0 = 0; const t0 = performance.now() + 700; const tick = (now) => { const k = clamp((now - t0) / 700, 0, 1); tot.textContent = Math.round(lerp(v0, end, k)); if (k < 1) requestAnimationFrame(tick); else OH.Audio.coin(); }; tot.textContent = '0'; requestAnimationFrame(tick); }
     $('scAgain').onclick = () => { $('scrScore').classList.add('hidden'); startLevel(); };
     if ($('scPitch')) $('scPitch').onclick = () => { $('scrScore').classList.add('hidden'); L.carry = total; pitchIntro('board'); };
     if ($('scEmergency')) $('scEmergency').onclick = () => { $('scrScore').classList.add('hidden'); L.carry = total; pitchIntro('emergency'); };
@@ -754,7 +788,39 @@
 
   // ---------- per-frame ----------
   let last = 0;
+  OH.R.onCoinLand = () => { const b = $('hudBudget'); if (!b) return; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); };
+  // the clock stops while a stamp is on screen, so nothing happens under it
+  function holdFor(ms) {
+    if (!G) return;
+    const g = G; g.hold = true; g.stampHold = true;
+    setTimeout(() => { if (g.stampHold) { g.stampHold = false; if (!g.over && (phase === 'live' || phase === 'observe')) g.hold = false; } }, ms);
+  }
+  function stamp(title, sub, col, ms) {
+    const el = $('stamp');
+    el.innerHTML = `<div class="st-t" style="--bc:${col || '#FF4F8B'}">${title}</div>${sub ? `<div class="st-s">${sub}</div>` : ''}`;
+    el.classList.remove('hidden'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.add('hidden'), ms || 1500);
+  }
+  UI.stamp = stamp;
+  function confetti() {
+    const box = $('confetti'); box.innerHTML = '';
+    const cols = ['#FF4F8B', '#FF8A1A', '#FFE14D', '#2F6BFF', '#10B27C', '#8E5CF7'];
+    for (let i = 0; i < 70; i++) {
+      const sp = document.createElement('i');
+      sp.style.left = Math.random() * 100 + '%'; sp.style.background = cols[i % cols.length];
+      sp.style.animationDelay = Math.random() * 0.6 + 's'; sp.style.animationDuration = 1.8 + Math.random() * 1.4 + 's';
+      sp.style.setProperty('--dx', (Math.random() * 2 - 1) * 120 + 'px'); sp.style.setProperty('--r', Math.random() * 720 + 'deg');
+      box.appendChild(sp);
+    }
+    setTimeout(() => { box.innerHTML = ''; }, 3800);
+  }
   UI.frame = function (dt) {
+    if (phase === 'start') {
+      if (W && W.attract) { W.events.length = 0; if (W.over) startAttract(); }
+      return;
+    }
+    const bp = $('hudBudget');
+    if (bp && bp.classList.contains('on') && !$('hud').classList.contains('hidden')) { const r = bp.getBoundingClientRect(); OH.R.coinTarget = { x: r.left + 22, y: r.top + r.height / 2 }; } else OH.R.coinTarget = null;
     if (phase === 'intro') { introFrame(dt); }
     if (W && W.map && L) W.habitBoard = habitBoard();
     if (W && W.focus && W.focus.k > 0 && phase !== 'intro') { W.focus.k = Math.max(0, W.focus.k - dt / 1.3); if (W.focus.k === 0) W.focus = null; }
@@ -769,8 +835,17 @@
   };
 
   function handle(ev) {
+    const Au = OH.Audio;
+    if (ev.kind === 'lock') Au.lock();
+    if (ev.kind === 'unlock') Au.unlock2();
+    if (ev.kind === 'incident') Au.pin();
+    if (ev.kind === 'coin') Au.coin();
+    if (ev.kind === 'habit') Au.habit();
+    if (ev.kind === 'nudged') Au.nudge();
     if (ev.kind === 'caption') { const c = $('dkCap'); if (c) { c.innerHTML = `<b>${ev.text.split('. ')[0]}.</b> ${ev.text.split('. ').slice(1).join('. ')} Screen left open.`; c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
-    if (ev.kind === 'coin') { const b = $('hudBudget'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+    if (ev.kind === 'coin' && !OH.R.coinTarget) { const b = $('hudBudget'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+    if (ev.kind === 'pizza') { holdFor(1300); stamp('Pizza is here!', 'Everyone heads for the kitchen', '#FF8A1A', 1300); OH.Audio.pizza(); }
+    if (ev.kind === 'deadline') { holdFor(1300); stamp('4pm deadline', 'Everyone is rushing', '#E8434F', 1300); }
     if (ev.kind === 'open' && phase === 'live') { const t = $('dkLiveTip'); if (t && !UI.shown.tapTold) { UI.shown.tapTold = 1; t.innerHTML = '<b>Tap them now!</b>'; } }
     if (ev.kind === 'nudged') { const t = $('dkLiveTip'); if (t) t.innerHTML = ''; }
     if (ev.kind === 'roundEnd') {
