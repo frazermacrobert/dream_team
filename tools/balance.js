@@ -1,138 +1,100 @@
 /* Balance harness: node tools/balance.js [seeds]
-   Runs no plan, spam, random, sensible, single-family and searched-best plans
-   over many level seeds and reports score, stars and pass rate. */
+   Bots plan before each round with the budget they have (start budget plus coins earned),
+   then the day is scored. Reports score, stars and pass rate per play style. */
 global.window = global.window || {};
 require('../js/util.js'); require('../js/data.js'); require('../js/sim.js');
-const OH = window.OH, S = OH.Sim, I = OH.INTERVENTIONS;
-
-const SEEDS = +(process.argv[2] || 60);
+const OH = window.OH, S = OH.Sim, I = OH.INTERVENTIONS, CFG = OH.CFG;
 const BASE = OH.LEVELS[0];
 
 function slotsFor(L, k) { const t = I[k].slot; return t ? L.slots.filter((s) => s.type === t) : [null]; }
 function options(L, allowed) {
   const out = [];
-  for (const k of allowed || BASE.interventions) {
-    for (const s of slotsFor(L, k)) {
-      if (I[k].variants) for (const v of I[k].variants) out.push({ k, slot: s && s.id, v: v.k });
-      else out.push({ k, slot: s && s.id });
-    }
-  }
+  for (const k of allowed || BASE.interventions) for (const s of slotsFor(L, k)) out.push({ k, slot: s && s.id });
   return out;
 }
-const costOf = (plan) => plan.reduce((a, p) => a + I[p.k].cost, 0);
-const valid = (plan, p) => !plan.some((q) => q.slot && q.slot === p.slot) && !(p.k === 'champion' && plan.some((q) => q.k === 'champion'));
+const valid = (plan, p) => (p.slot == null ? plan.filter((q) => q.k === 'nudges').length < 2 : !plan.some((q) => q.slot === p.slot)) && !(p.k === 'champion' && plan.some((q) => q.k === 'champion'));
 
-const policies = {
-  none: () => null,
-  first: (o, tr, left) => (left.champ ? 'champ' : 'normal'),
-};
-
-function run(L, plan, policy) {
-  const packs = plan.filter((p) => p.k === 'nudges').length * 2;
-  const real = plan.filter((p) => p.k !== 'nudges');
-  const d1 = S.evaluate(L, [], 1, null).incidents.length;
-  const ctx = S.evaluate(L, real, 2, policies[policy || 'first'], packs);
-  return S.score(L, ctx, d1);
-}
-
-function randomPlan(L, r, budget, allowed) {
-  const opts = options(L, allowed);
+// chooser(L, plan, budget, r, day1) -> items to add this round
+function playDay(L, chooser, tap) {
+  const day1 = S.evaluate(L, [], null);
   const plan = [];
-  for (let tries = 0; tries < 60; tries++) {
-    const p = opts[Math.floor(r() * opts.length)];
-    if (costOf(plan) + I[p.k].cost > budget || !valid(plan, p)) continue;
-    plan.push(p);
-  }
-  return plan;
-}
-function spamPlan(L, budget) {
-  // cheapest things everywhere, the scattergun approach
-  const opts = options(L).sort((a, b) => I[a.k].cost - I[b.k].cost);
-  const plan = [];
-  for (const p of opts) if (costOf(plan) + I[p.k].cost <= budget && valid(plan, p)) plan.push(p);
-  return plan;
-}
-function sensiblePlan(L, budget) {
-  // what a person does after reading the day one summary:
-  // a poster on the busiest route, the champion where the incidents cluster,
-  // notes for the worst offenders, then a huddle or a screen if money is left
-  const d1 = S.evaluate(L, [], 1, null);
-  const ids = d1.incidents.map((t) => t.id);
-  const sum = S.summary(L, ids);
-  const dests = Object.entries(S.hotspots(L, ids).dests).sort((a, b) => b[1] - a[1]);
-  const posterFor = { kitchen: 'w-door', lift: 'w-lift', printer: 'w-lift', meeting: 'w-meet' };
-  const plan = [];
-  const add = (p) => { if (costOf(plan) + I[p.k].cost <= budget && valid(plan, p)) plan.push(p); };
-  if (dests[0]) add({ k: 'poster', slot: posterFor[dests[0][0]] });
-  if (dests[0] && dests[0][0] === 'kitchen') add({ k: 'champion', slot: 'soc-coffee' });
-  else add({ k: 'champion', slot: 'soc-corr' });
-  for (const [pid] of sum.top.slice(0, 2)) add({ k: 'note', slot: 'desk-' + L.people[+pid].desk.i });
-  add({ k: 'huddle', slot: 'meet' });
-  const band = Object.entries(sum.bands).sort((a, b) => b[1] - a[1])[0][0];
-  add({ k: 'screen', slot: 's-corr', v: band });
-  return plan;
-}
-function bestPlan(L, budget, allowed, iters) {
-  const r = OH.rng(99);
-  let best = [], bestS = run(L, []);
-  for (let i = 0; i < (iters || 3000); i++) {
-    const p = randomPlan(L, r, budget, allowed);
-    const sc = run(L, p);
-    if (sc.pts > bestS.pts) { best = p; bestS = sc; }
-  }
-  // hill climb: swap one item at a time
-  const opts = options(L, allowed);
-  let improved = true;
-  while (improved) {
-    improved = false;
-    for (let i = 0; i <= best.length; i++) for (const o of opts) {
-      const cand = best.slice(); if (i < best.length) cand.splice(i, 1);
-      if (!valid(cand, o) || costOf(cand) + I[o.k].cost > budget) continue;
-      cand.push(o);
-      const sc = run(L, cand);
-      if (sc.pts > bestS.pts) { best = cand; bestS = sc; improved = true; }
+  let spent = 0;
+  for (let r = 0; r < 3; r++) {
+    const sofar = r ? S.evaluate(L, plan, tap ? () => true : null, r) : null;
+    const earned = sofar ? sofar.coins.reduce((a, b) => a + b, 0) : 0;
+    let budget = L.def.budget + earned - spent;
+    for (const p of chooser(L, plan, budget, r, day1) || []) {
+      if (I[p.k].cost > budget || !valid(plan, p)) continue;
+      plan.push(Object.assign({ round: r }, p)); budget -= I[p.k].cost; spent += I[p.k].cost;
     }
   }
-  return { plan: best, s: bestS };
+  const ctx = S.evaluate(L, plan, tap ? () => true : null);
+  const sc = S.score(L, ctx, day1.incidents.length);
+  sc.left = L.def.budget + ctx.coins.reduce((a, b) => a + b, 0) - spent;
+  sc.plan = plan;
+  sc.coins = ctx.coins.reduce((a, b) => a + b, 0);
+  return sc;
+}
+
+const choosers = {
+  none: () => [],
+  spam: (L, plan, budget) => options(L).filter((p) => p.k === 'poster' || p.k === 'note' || p.k === 'screen').sort((a, b) => I[a.k].cost - I[b.k].cost),
+  random: (r) => (L, plan, budget) => { const o = options(L); const out = []; for (let i = 0; i < 6; i++) out.push(o[Math.floor(r() * o.length)]); return out; },
+  sensible: (L, plan, budget, r, d1) => {
+    // read day one's pins for the coming round: poster on the busiest route, a note for the worst offender
+    const ids = d1.incidents.map((t) => t.id);
+    const hot = S.hotspots(L, ids, r);
+    const dests = Object.entries(hot.dests).sort((a, b) => b[1] - a[1]);
+    const desks = Object.entries(hot.desks).sort((a, b) => b[1] - a[1]);
+    const posterFor = { kitchen: 'w-door', lift: 'w-lift', printer: 'w-lift', meeting: 'w-meet' };
+    const out = [];
+    if (r === 0) out.push({ k: 'huddle', slot: 'meet' });
+    if (dests[0]) out.push({ k: 'poster', slot: posterFor[dests[0][0]] });
+    if (r === 1) out.push({ k: 'champion', slot: dests[0] && dests[0][0] === 'kitchen' ? 'soc-coffee' : 'soc-corr' });
+    for (const [pid] of desks.slice(0, 1)) out.push({ k: 'note', slot: 'desk-' + L.people[+pid].desk.i });
+    if (hot.n >= 2) out.push({ k: 'screen', slot: r === 0 ? 's-corr' : r === 1 ? 's-desk' : 's-corr' });
+    return out;
+  },
+  family: (fam, rr) => (L, plan, budget) => { const o = options(L, BASE.interventions.filter((k) => I[k].fam === fam || k === 'nudges')); const out = []; for (let i = 0; i < 6; i++) out.push(o[Math.floor(rr() * o.length)]); return out; },
+  autolock: (L, plan, budget, r) => (r === 0 ? [{ k: 'autolock', slot: 'pod-A' }] : r === 1 ? [{ k: 'autolock', slot: 'pod-B' }] : []),
+};
+
+function best(L, gen, n, tap) {
+  let b = null;
+  for (let i = 0; i < n; i++) { const sc = playDay(L, gen(), tap); if (!b || sc.pts > b.pts) b = sc; }
+  return b;
 }
 
 function stats(list) {
   const n = list.length;
   const avg = (f) => list.reduce((a, x) => a + f(x), 0) / n;
   const st = [0, 0, 0, 0]; list.forEach((x) => st[x.stars]++);
-  return `pts ${avg((x) => x.pts).toFixed(0).padStart(5)}  frac ${avg((x) => x.frac).toFixed(2)}  pass ${(avg((x) => (x.pass ? 1 : 0)) * 100).toFixed(0).padStart(3)}%  stars0-3 ${st.join('/')}  inc ${avg((x) => x.incidents).toFixed(1)}/${avg((x) => x.day1).toFixed(1)}  habits ${avg((x) => x.habits).toFixed(1)}`;
+  return `pts ${avg((x) => x.pts).toFixed(0).padStart(5)}  frac ${avg((x) => x.frac).toFixed(2)}  pass ${(avg((x) => (x.pass ? 1 : 0)) * 100).toFixed(0).padStart(3)}%  stars0-3 ${st.join('/')}  open ${avg((x) => x.incidents).toFixed(1)}/${avg((x) => x.day1).toFixed(1)}  habits ${avg((x) => x.habits).toFixed(1)}  coins ${avg((x) => x.coins).toFixed(0)}  left ${avg((x) => x.left).toFixed(0)}`;
 }
 
-function main() {
-const rows = { none: [], noneNudge: [], spam: [], random: [], sensible: [], best: [], rider: [], elephant: [], path: [], autolockOnly: [] };
-const d1s = [];
-const fam = (f) => BASE.interventions.filter((k) => I[k].fam === f);
-for (let i = 0; i < SEEDS; i++) {
-  const def = Object.assign({}, BASE, { seed: 1000 + i * 37 });
-  const L = S.newLevel(def);
-  const d1 = S.evaluate(L, [], 1, null).incidents.length;
-  d1s.push(d1);
-  rows.none.push(run(L, [], 'none'));
-  rows.noneNudge.push(run(L, []));
-  rows.spam.push(run(L, spamPlan(L, def.budget)));
-  const r = OH.rng(i + 5);
-  for (let j = 0; j < 20; j++) rows.random.push(run(L, randomPlan(L, r, def.budget)));
-  rows.sensible.push(run(L, sensiblePlan(L, def.budget)));
-  rows.autolockOnly.push(run(L, [{ k: 'autolock', slot: 'pod-A' }, { k: 'nudges', slot: null }, { k: 'nudges', slot: null }]));
-  if (i < Math.min(SEEDS, 25)) {
-    rows.best.push(bestPlan(L, def.budget, null, 600).s);
-    for (const f of ['rider', 'elephant', 'path']) rows[f].push(bestPlan(L, def.budget, fam(f).concat(f === 'rider' ? [] : ['nudges']), 300).s);
+function main(seeds) {
+  const rows = {};
+  const add = (k, v) => (rows[k] = rows[k] || []).push(v);
+  const d1s = [];
+  for (let i = 0; i < seeds; i++) {
+    const def = Object.assign({}, BASE, { seed: 1000 + i * 37 });
+    const L = S.newLevel(def);
+    d1s.push(S.evaluate(L, [], null).incidents.length);
+    add('none', playDay(L, choosers.none, false));
+    add('none+taps', playDay(L, choosers.none, true));
+    add('spam', playDay(L, choosers.spam, true));
+    const r = OH.rng(i + 5);
+    for (let j = 0; j < 10; j++) add('random', playDay(L, choosers.random(r), true));
+    add('sensible', playDay(L, choosers.sensible, true));
+    add('sensible-notap', playDay(L, choosers.sensible, false));
+    add('autolock', playDay(L, choosers.autolock, true));
+    if (i < 20) {
+      add('best', best(L, () => choosers.random(r), 400, true));
+      for (const f of ['rider', 'elephant', 'path']) add('best-' + f, best(L, () => choosers.family(f, r), 200, true));
+    }
   }
+  console.log(`Day one incidents: min ${Math.min(...d1s)} max ${Math.max(...d1s)} avg ${(d1s.reduce((a, b) => a + b, 0) / d1s.length).toFixed(1)}`);
+  for (const k in rows) console.log(k.padEnd(15), stats(rows[k]));
 }
-console.log(`Day one incidents: min ${Math.min(...d1s)} max ${Math.max(...d1s)} avg ${(d1s.reduce((a, b) => a + b, 0) / d1s.length).toFixed(1)}`);
-for (const k in rows) if (rows[k].length) console.log(k.padEnd(13), stats(rows[k]));
-
-if (process.argv[3] === 'show') {
-  const L = S.newLevel(BASE);
-  const b = bestPlan(L, BASE.budget, null, 2000);
-  console.log('Shipped seed best:', JSON.stringify(b.plan), b.s);
-  console.log('Shipped seed sensible:', JSON.stringify(sensiblePlan(L, BASE.budget)), run(L, sensiblePlan(L, BASE.budget)));
-}
-}
-if (require.main === module) main();
-module.exports = { run, bestPlan, sensiblePlan, spamPlan, randomPlan, options };
+if (require.main === module) main(+(process.argv[2] || 40));
+module.exports = { playDay, choosers, options, best, stats };

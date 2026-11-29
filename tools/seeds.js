@@ -1,21 +1,21 @@
+// Pick days for the replay pool: a readable day one, sensible play earns two stars, no plan and spam fail
 const B = require('./balance.js');
 const OH = window.OH, S = OH.Sim;
 const out = [];
-for (let seed = 4000; seed < 4400; seed += 1) {
+for (let seed = 4100; seed < 4400; seed++) {
   const def = Object.assign({}, OH.LEVELS[0], { seed });
   const L = S.newLevel(def);
-  const d1 = S.evaluate(L, [], 1, null);
+  const d1 = S.evaluate(L, [], null);
   const n = d1.incidents.length;
-  if (n < 9 || n > 11) continue;
-  const per = {}; d1.incidents.forEach(t => per[t.person] = (per[t.person] || 0) + 1);
-  const clean = L.people.filter(p => !per[p.id]).length;
-  const sens = B.run(L, B.sensiblePlan(L, 100));
-  const spam = B.run(L, B.spamPlan(L, 100));
-  const none = B.run(L, []);
+  if (n < 9 || n > 11 || d1.open.some((x) => x < 2)) continue;
+  const sens = B.playDay(S.newLevel(def), B.choosers.sensible, true);
+  const spam = B.playDay(S.newLevel(def), B.choosers.spam, true);
+  const none = B.playDay(S.newLevel(def), B.choosers.none, true);
   if (sens.stars !== 2 || spam.pass || none.pass) continue;
-  const sum = S.summary(L, d1.incidents.map(t => t.id));
-  const G = S.runDay(L, 'observe');
-  out.push({ seed, n, clean, secs: G.rt.toFixed(1), lines: sum.lines.join(', '), sens: sens.frac.toFixed(2), d1habits: d1.habit.size });
+  const G = S.runDay(S.newLevel(def), 'observe');
+  const L2 = S.newLevel(def); L2.plan = sens.plan.map((p) => Object.assign({}, p));
+  const G2 = S.runDay(L2, 'live');
+  out.push({ seed, n, open: d1.open.join('/'), day1s: +G.rt.toFixed(1), day2s: +G2.rt.toFixed(1), lines: S.summary(L, d1.incidents.map((t) => t.id)).lines.join(', ') });
 }
-out.sort((a, b) => a.secs - b.secs);
-console.log(out.slice(0, 15));
+out.sort((a, b) => a.day1s - b.day1s);
+console.log(out.slice(0, 12));

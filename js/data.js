@@ -5,22 +5,26 @@
   // ---------- Tuning ----------
   OH.CFG = {
     WALK: 0.5,            // tiles per game minute
-    WARP_FAST: 16,        // game minutes per real second when nothing needs watching
-    WARP_EASE: 6,         // when people are walking about
-    WARP_INCIDENT: 4.5,   // day one: someone walks off with their screen open
-    WARP_LIVE: 2.2,       // day two: a live nudge window is open
+    WARP_FAST: 18,        // game minutes per real second when nothing needs watching
+    WARP_INCIDENT: 5,     // day one: someone walks off with their screen open
+    WARP_LIVE: 2.4,       // a live nudge window is open
+    WARP_SAVE: 4,         // an intervention is visibly working
+    INCIDENT_SLOW: 6,     // game minutes of slow motion per day one incident
     LIVE_WINDOW: 6,       // game minutes to nudge someone who walks off
-    WARP_SAVE: 3.5,       // an intervention is visibly working
-    PLAN_SECONDS: 120,
+    ROUNDS: [
+      { k: 'am', name: 'Morning', to: 690 },
+      { k: 'lunch', name: 'Lunch', to: 840 },
+      { k: 'pm', name: 'Afternoon', to: 1020 },
+    ],
+    NUDGE_MAX: 2, NUDGE_EVERY: 120,   // live nudge charges, and game minutes to refill one
+    COIN_SAVE: 4, COIN_NUDGE: 3, COIN_HABIT: 5, COIN_AUTO: 2,
     HABIT_LOCKS: 2,       // unprompted locks in a day that make it a habit
     HABIT_P: 0.94,
-    NOVELTY: 0.7,         // information fades on repeat days
     PTS_PREVENTED: 100,
     PTS_HABIT: 150,
-    STARS: [0.5, 0.68, 0.85], // share of the best possible score
+    STARS: [0.58, 0.75, 0.9], // share of the best possible score
     INTEREST_PER: 10, INTEREST_GIVE: 2, INTEREST_MAX: 10,
     REWARD: [0, 30, 45, 60], // by stars
-    MAX_DAYS: 4,          // day one, day two and up to two adjusted days
   };
 
   OH.FAMILIES = {
@@ -32,31 +36,26 @@
   // Interventions. `slot` is the kind of spot it goes on.
   OH.INTERVENTIONS = {
     poster:   { fam: 'path', name: 'Poster', icon: 'poster', cost: 10, slot: 'wall',
-                d: 'Reminds people who pass it. Several close together cancel each other out.' },
-    screen:   { fam: 'rider', name: 'Screen message', icon: 'screen', cost: 20, slot: 'screen',
-                d: 'A strong prompt for everyone, for part of the day.',
-                variants: [
-                  { k: 'am', name: 'Morning', from: 525, to: 690 },
-                  { k: 'lunch', name: 'Before lunch', from: 690, to: 840 },
-                  { k: 'pm', name: 'Afternoon', from: 840, to: 1020 },
-                ] },
+                d: 'Reminds people who pass it. Posters close together crowd each other out.' },
+    screen:   { fam: 'rider', name: 'Screen message', icon: 'screen', cost: 12, slot: 'screen',
+                d: 'A strong prompt for everyone, for the next round only.' },
     note:     { fam: 'rider', name: 'Desk note', icon: 'note', cost: 15, slot: 'desk',
-                d: 'A personal note for one person. Big effect on them.' },
-    autolock: { fam: 'path', name: 'Auto-lock', icon: 'lock', cost: 55, slot: 'pod',
+                d: 'A personal note. Big effect on one person.' },
+    autolock: { fam: 'path', name: 'Auto-lock', icon: 'lock', cost: 50, slot: 'pod',
                 d: 'Three desks lock themselves. No incidents there, but nobody learns the habit.' },
     champion: { fam: 'elephant', name: "Champion's spot", icon: 'champ', cost: 30, slot: 'social',
-                d: 'Jordan chats to people nearby and wins them round. Gives you a Champion nudge that builds habits.' },
+                d: 'Jordan wins round people nearby. Your nudges start building habits.' },
     wall:     { fam: 'elephant', name: 'Recognition wall', icon: 'wall', cost: 25, slot: 'social',
-                d: 'Every time someone gets it right, everyone else is a little more likely to follow.' },
-    huddle:   { fam: 'rider', name: 'Morning huddle', icon: 'huddle', cost: 20, slot: 'meeting',
-                d: 'Five minutes at 09:00. Everyone starts sharp, and it fades by mid-afternoon.' },
+                d: 'Each time someone gets it right, everyone else gets a little more likely to.' },
+    huddle:   { fam: 'rider', name: 'Team huddle', icon: 'huddle', cost: 20, slot: 'meeting',
+                d: 'Five minutes together at the start of the round. Everyone starts sharp, then it fades.' },
     nudges:   { fam: 'rider', name: 'Nudge pack', icon: 'nudge', cost: 15, slot: null,
-                d: 'Two extra live nudges for the next day.' },
+                d: 'One more live nudge charge for the rest of the day.' },
   };
 
   // Effect sizes, kept here so the balance harness can see them
   OH.FX = {
-    posterDesk: 0.18, posterDeskR: 2.3, posterRoute: 0.5, posterRouteR: 1.6, clutterR: 5, clutter: 0.8, screen: 0.12, note: 0.4, champion: 0.25, championR: 2.8, wallStep: 0.025, wallMax: 0.12, huddle: 0.14, huddleFadeTo: 870, fatigue: 0.3,
+    posterDesk: 0.18, posterDeskR: 2.3, posterRoute: 0.5, posterRouteR: 1.6, clutterR: 5, clutter: 0.8, screen: 0.3, note: 0.4, champion: 0.25, championR: 2.8, wallStep: 0.025, wallMax: 0.12, huddle: 0.14, huddleFade: 240, fatigue: 0.3,
     lunch: -0.1, rush: -0.15,
   };
 
@@ -69,22 +68,20 @@
   OH.MAPS = {
     l1: {
       rows: [
-        '##################',
-        '#KKCKKw#.........#',
-        '#......g..sss..P.#',
-        '#.cTTc.g..DDD....#',
-        '#.cTTc....DDD....#',
-        '#......g..sss....#',
-        '#P.....g.........#',
-        '###..####.....mm.#',
-        'L...........P.MM.#',
-        'L..p..........mm.#',
-        '##################',
+        '####################',
+        '#KKCKw#.........P..#',
+        '#.....g..sss..g.mm.#',
+        '#.cTc.g..DDD..g.MM.#',
+        '#.cTc....DDD....MM.#',
+        '#.....g..sss..g.mm.#',
+        '#P...##.......##...#',
+        'L..p..........P....#',
+        '####################',
       ],
-      zones: [['kitchen', 1, 1, 6, 6], ['desks', 8, 1, 16, 6], ['meeting', 13, 7, 16, 9], ['hub', 1, 7, 12, 9]],
+      zones: [['kitchen', 1, 1, 5, 6], ['desks', 7, 1, 13, 6], ['meeting', 15, 1, 18, 6], ['hub', 0, 7, 19, 7]],
       fallbackZone: 'corridor',
       windowsTop: true,
-      labels: [['KITCHEN', 1.2, 6.6], ['MEETING', 14.0, 9.6], ['LIFTS', 0.9, 9.62]],
+      labels: [['KITCHEN', 2.2, 5.62], ['MEETING', 15.15, 1.0]],
     },
   };
 
@@ -132,33 +129,33 @@
     {
       id: 'l1', num: 1, floor: '4', title: 'Product and Design', problem: 'Unlocked screens',
       behaviour: 'Lock your screen when you leave your desk',
-      map: 'l1', seed: 4147, staffSeed: 77,
+      map: 'l1', seed: 4146, staffSeed: 77, seeds: [4146, 4205, 4171, 4337, 4177, 4381],
       palette: { accent: '#FF4F8B', accent2: '#FF9A3C', rug: '#FFB4C9', carpet: '#D5DCF6' },
-      budget: 100, nudges: 2,
+      budget: 60,
       dayStart: 525, dayEnd: 1020,
       depts: ['Product', 'Design'],
       people: ['steady', 'connector', 'curious', 'newbie', 'focused', 'stretched'],
       interventions: ['poster', 'screen', 'note', 'autolock', 'champion', 'wall', 'huddle', 'nudges'],
       dests: {
-        kitchen: { x: 6.5, y: 4.5, label: 'Kitchen' },
-        lift: { x: 1.2, y: 8.9, label: 'Lifts' },
-        printer: { x: 3.5, y: 8.2, label: 'Printer' },
-        meeting: { x: 14.5, y: 8.4, label: 'Meeting corner' },
+        kitchen: { x: 5.5, y: 4.5, label: 'Kitchen' },
+        lift: { x: 0.7, y: 7.5, label: 'Lifts' },
+        printer: { x: 3.5, y: 6.6, label: 'Printer' },
+        meeting: { x: 14.5, y: 4.5, label: 'Meeting room' },
       },
       slots: [
-        { id: 'w-divider', type: 'wall', x: 13.5, y: 4.0, label: 'Pod end' },
-        { id: 'w-door', type: 'wall', x: 8.5, y: 3.5, label: 'Kitchen door' },
-        { id: 'w-gap', type: 'wall', x: 11.5, y: 7.2, label: 'Corridor' },
-        { id: 'w-lift', type: 'wall', x: 2.2, y: 8.0, label: 'By the lifts' },
-        { id: 'w-kitchen', type: 'wall', x: 5.5, y: 5.6, label: 'Kitchen' },
-        { id: 'w-meet', type: 'wall', x: 13.4, y: 8.6, label: 'Meeting corner' },
-        { id: 's-corr', type: 'screen', x: 6.5, y: 7.35, label: 'Corridor screen' },
-        { id: 's-desk', type: 'screen', x: 16.6, y: 3.5, label: 'Office screen' },
-        { id: 'pod-A', type: 'pod', x: 14.4, y: 2.5, pod: 'A', label: 'Window pod' },
-        { id: 'pod-B', type: 'pod', x: 14.4, y: 5.5, pod: 'B', label: 'Aisle pod' },
+        { id: 'w-door', type: 'wall', x: 7.5, y: 4.6, label: 'Kitchen door' },
+        { id: 'w-pod', type: 'wall', x: 12.5, y: 4.0, label: 'Pod end' },
+        { id: 'w-gap', type: 'wall', x: 10.5, y: 6.5, label: 'Corridor' },
+        { id: 'w-lift', type: 'wall', x: 1.6, y: 7.4, label: 'By the lifts' },
+        { id: 'w-kitchen', type: 'wall', x: 3.5, y: 5.5, label: 'Kitchen' },
+        { id: 'w-meet', type: 'wall', x: 15.4, y: 4.5, label: 'Meeting room' },
+        { id: 's-corr', type: 'screen', x: 6.0, y: 6.4, label: 'Corridor screen' },
+        { id: 's-desk', type: 'screen', x: 15.0, y: 6.4, label: 'Office screen' },
+        { id: 'pod-A', type: 'pod', x: 12.5, y: 2.4, pod: 'A', label: 'Window pod' },
+        { id: 'pod-B', type: 'pod', x: 12.5, y: 5.6, pod: 'B', label: 'Aisle pod' },
         { id: 'soc-coffee', type: 'social', x: 3.5, y: 2.4, label: 'Coffee machine' },
-        { id: 'soc-corr', type: 'social', x: 8.5, y: 8.5, label: 'Corridor' },
-        { id: 'meet', type: 'meeting', x: 13.6, y: 7.6, label: 'Meeting corner' },
+        { id: 'soc-corr', type: 'social', x: 8.5, y: 7.5, label: 'Corridor' },
+        { id: 'meet', type: 'meeting', x: 15.5, y: 1.5, label: 'Meeting room' },
       ],
     },
   ];

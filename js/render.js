@@ -652,6 +652,7 @@
         ctx.fillStyle = '#FF7A1A'; circle(ctx, h.x, cy, R0); ctx.fill();
         if (W.mode === 'live') arc(ctx, h.x, cy, R0 + 5, left, '#FFE14D', Math.max(3, s * 0.06));
         icon(ctx, 'unlock', h.x, cy + R0 * 0.08, R0 * 0.55, '#FFFFFF');
+        if (e.hint && W.mode === 'live') drawHand(ctx, h.x + R0 * 0.9, cy + R0 * 0.9 + Math.sin(wt * 9) * R0 * 0.25, R0 * 1.1);
       } else if (e.habit) {
         ctx.fillStyle = INK; circle(ctx, h.x, h.y - s * 0.3, s * 0.17 + 1.5); ctx.fill();
         ctx.fillStyle = '#10B27C'; circle(ctx, h.x, h.y - s * 0.3, s * 0.17); ctx.fill();
@@ -664,10 +665,19 @@
     W.floats = (W.floats || []).filter((f) => floatText(ctx, f, s, rt));
 
     // arrows to open screens out of view
-    if (W.mode === 'live') for (const l of W.live || []) edgeArrow(ox + l.e.x * s, oy + l.e.y * s, wt);
     if (ui && ui.hoverLabel) hoverLabel(ui.hoverLabel);
   };
 
+  function drawHand(c, x, y, r) {
+    c.save(); c.translate(x, y); c.rotate(-0.5);
+    c.fillStyle = '#FFFFFF'; c.strokeStyle = INK; c.lineWidth = Math.max(2, r * 0.12); c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(-r * 0.12, -r * 0.75); c.quadraticCurveTo(0, -r * 0.9, r * 0.12, -r * 0.75); c.lineTo(r * 0.12, -r * 0.1);
+    c.lineTo(r * 0.42, -r * 0.05); c.quadraticCurveTo(r * 0.55, 0, r * 0.5, r * 0.2); c.lineTo(r * 0.38, r * 0.6);
+    c.lineTo(-r * 0.3, r * 0.6); c.lineTo(-r * 0.42, r * 0.05); c.quadraticCurveTo(-r * 0.4, -r * 0.12, -r * 0.12, -r * 0.05); c.closePath();
+    c.fill(); c.stroke();
+    c.restore();
+  }
   function hoverLabel(hl) {
     const x = view.ox + hl.x * view.s, y = view.oy + hl.y * view.s;
     nameTag(ctx, x, y - view.s * 0.45, view.s, hl.text, hl.col || '#2F6BFF');
@@ -775,14 +785,14 @@
   function drawSlots(W, s, ox, oy, wt) {
     const taken = new Set((W.plan || []).map((p) => p.slot));
     for (const sl of W.slots) {
-      if (sl.type === 'desk' && !(W.near && W.near.id === sl.id)) continue;
       const x = ox + sl.x * s, y = oy + sl.y * s;
       const near = W.near && W.near.id === sl.id;
       if (taken.has(sl.id) && !near) continue;
-      const r = s * (near ? 0.42 : 0.26);
+      if (sl.type === 'desk' && !near) continue; // desks are tapped directly; their pins already mark them
+      const r = s * (near ? 0.42 : sl.type === 'desk' ? 0.2 : 0.27) * (near ? 1 : 1 + 0.06 * Math.sin(wt * 3 + sl.x));
       ctx.save();
-      ctx.globalAlpha = near ? 1 : 0.75;
-      ctx.fillStyle = near ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.12)';
+      ctx.globalAlpha = near ? 1 : 0.9;
+      ctx.fillStyle = near ? 'rgba(255,255,255,0.35)' : 'rgba(18,14,42,0.35)';
       circle(ctx, x, y, r); ctx.fill();
       ctx.strokeStyle = near ? '#FFFFFF' : 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(1.5, s * (near ? 0.06 : 0.035));
       ctx.setLineDash([s * 0.08, s * 0.07]); ctx.lineDashOffset = -wt * 8; circle(ctx, x, y, r); ctx.stroke(); ctx.setLineDash([]);
@@ -820,17 +830,14 @@
       ctx.restore();
       famRing(nx, ny, s * 0.4, col, age);
     } else if (p.k === 'screen') {
-      const V = I.variants.find((v) => v.k === p.v);
-      const on = V && W.t >= V.from && W.t < V.to && W.mode === 'live';
+      const on = W.mode === 'live' && W.round === p.round;
+      const used = W.mode === 'live' ? W.round > p.round : false;
       const w = s * 0.9, h = s * 0.5;
-      ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+      ctx.save(); ctx.translate(x, y); ctx.scale(k, k); if (used) ctx.globalAlpha = 0.45;
       ctx.fillStyle = INK; rr(ctx, -w / 2 - 3, -h / 2 - 3, w + 6, h + 6, s * 0.08); ctx.fill();
-      ctx.fillStyle = on ? '#2F6BFF' : '#2B2560'; rr(ctx, -w / 2, -h / 2, w, h, s * 0.06); ctx.fill();
+      ctx.fillStyle = on || W.mode !== 'live' ? '#2F6BFF' : '#2B2560'; rr(ctx, -w / 2, -h / 2, w, h, s * 0.06); ctx.fill();
       icon(ctx, 'lock', -w * 0.22, 0, s * 0.12, '#FFFFFF');
       ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(-w * 0.02, -h * 0.15, w * 0.32, Math.max(1, s * 0.04)); ctx.fillRect(-w * 0.02, h * 0.05, w * 0.22, Math.max(1, s * 0.04));
-      // when it runs
-      const fr = V ? ['am', 'lunch', 'pm'].indexOf(V.k) : 0;
-      for (let i = 0; i < 3; i++) { ctx.fillStyle = i === fr ? '#FFE14D' : 'rgba(255,255,255,0.3)'; circle(ctx, -w * 0.1 + i * s * 0.12, h / 2 + s * 0.1, s * 0.04); ctx.fill(); }
       ctx.restore();
       if (on) { ctx.fillStyle = `rgba(47,107,255,${0.1 + 0.06 * Math.sin(wt * 3)})`; circle(ctx, x, y, s * 1.4); ctx.fill(); }
       famRing(x, y, s * 0.5, col, age);
@@ -980,19 +987,20 @@
         return true;
       }
       case 'habit': {
-        const dur = f.big ? 1.8 : 1.3;
+        // a compact celebration: it should feel good without hiding the board
+        const dur = 1.1;
         if (age > dur) return false;
         c.save();
         c.translate(x, y - s * 0.3);
         c.rotate(age * 1.5);
-        c.globalAlpha = 0.6 * (1 - age / dur);
-        c.fillStyle = f.big ? '#FFE14D' : '#3DF5B0';
-        for (let i = 0; i < 10; i++) {
-          c.rotate(Math.PI / 5);
-          c.beginPath(); c.moveTo(0, 0); c.lineTo(-s * 0.12, s * (0.8 + age * (f.big ? 3 : 2))); c.lineTo(s * 0.12, s * (0.8 + age * (f.big ? 3 : 2))); c.fill();
+        c.globalAlpha = 0.55 * (1 - age / dur);
+        c.fillStyle = '#3DF5B0';
+        for (let i = 0; i < 8; i++) {
+          c.rotate(Math.PI / 4);
+          c.beginPath(); c.moveTo(0, 0); c.lineTo(-s * 0.08, s * (0.5 + age * 0.8)); c.lineTo(s * 0.08, s * (0.5 + age * 0.8)); c.fill();
         }
         c.restore();
-        burst(c, x, y - s * 0.3, s, age, dur, ['#3DF5B0', '#FFE14D', '#FF4F8B', '#2F6BFF', '#FFFFFF'], f.big ? 30 : 18, f.big ? 3.5 : 2.2);
+        burst(c, x, y - s * 0.3, s, age, dur, ['#3DF5B0', '#FFE14D', '#FF4F8B', '#FFFFFF'], 12, 1.1);
         return true;
       }
       case 'phishIn': {
@@ -1024,6 +1032,48 @@
         c.setLineDash([s * 0.15, s * 0.12]); c.lineDashOffset = -age * s * 2;
         c.beginPath(); c.moveTo(fx2, fy2); c.lineTo(lerp(fx2, x, k), lerp(fy2, y, k)); c.stroke(); c.setLineDash([]);
         c.fillStyle = col; circle(c, lerp(fx2, x, k), lerp(fy2, y, k), s * 0.12); c.fill();
+        c.restore();
+        return true;
+      }
+      case 'coin': {
+        if (age > 1.1) return false;
+        const k = easeOut(clamp(age / 1.1, 0, 1));
+        const yy = y - k * s * 1.1, sc = easeOutBack(clamp(age / 0.25, 0, 1));
+        c.save(); c.globalAlpha = age > 0.8 ? (1.1 - age) / 0.3 : 1;
+        const r = Math.max(9, s * 0.2) * sc;
+        c.fillStyle = '#C98A00'; circle(c, x, yy + 2, r); c.fill();
+        c.fillStyle = '#FFB800'; circle(c, x, yy, r); c.fill();
+        c.strokeStyle = '#FFE08A'; c.lineWidth = Math.max(1.5, r * 0.18); circle(c, x, yy, r * 0.55); c.stroke();
+        const fs = Math.max(13, s * 0.3);
+        c.font = `italic 900 ${fs}px "Barlow Condensed", sans-serif`; c.textAlign = 'left'; c.textBaseline = 'middle';
+        c.lineWidth = Math.max(3, fs * 0.22); c.strokeStyle = INK; c.lineJoin = 'round';
+        c.strokeText('+' + f.n, x + r * 1.2, yy); c.fillStyle = '#FFE14D'; c.fillText('+' + f.n, x + r * 1.2, yy);
+        c.restore();
+        return true;
+      }
+      case 'coinSpend': {
+        if (age > 0.9) return false;
+        const fs = Math.max(14, s * 0.32);
+        c.save(); c.globalAlpha = 1 - age / 0.9;
+        c.font = `italic 900 ${fs}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.lineWidth = Math.max(3, fs * 0.22); c.strokeStyle = INK; c.lineJoin = 'round';
+        const yy = y - easeOut(age / 0.9) * s * 0.6;
+        c.strokeText('-' + f.n, x, yy); c.fillStyle = '#FFC48A'; c.fillText('-' + f.n, x, yy);
+        c.restore();
+        return true;
+      }
+      case 'badge': {
+        // the icon of whatever just worked, over the person it helped
+        if (age > 1.2) return false;
+        const D = OH.INTERVENTIONS[f.k]; if (!D) return false;
+        const sc = easeOutBack(clamp(age / 0.25, 0, 1));
+        const yy = y - s * 1.25 - easeOut(age / 1.2) * s * 0.3;
+        const r = Math.max(12, s * 0.26) * sc;
+        c.save(); c.globalAlpha = age > 0.9 ? (1.2 - age) / 0.3 : 1;
+        c.fillStyle = INK; circle(c, x, yy, r + 2.5); c.fill();
+        c.fillStyle = R.FAMCOL[D.fam]; circle(c, x, yy, r); c.fill();
+        const ic = { poster: 'lock', screen: 'eye', note: 'mail', autolock: 'lock', champion: 'star', wall: 'clap', huddle: 'chat', nudges: 'nudge' }[f.k] || 'lock';
+        icon(c, ic, x, yy, r * 0.55, '#FFFFFF');
         c.restore();
         return true;
       }
