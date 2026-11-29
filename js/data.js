@@ -27,6 +27,7 @@
     STARS: [0.58, 0.75, 0.9], // share of the best possible score
     INTEREST_PER: 10, INTEREST_GIVE: 2, INTEREST_MAX: 10,
     REWARD: [0, 30, 45, 60], // by stars
+    CLOSING_Q: 'What does day one look like in your organisation?',
   };
 
   OH.FAMILIES = {
@@ -57,7 +58,7 @@
 
   // Effect sizes, kept here so the balance harness can see them
   OH.FX = {
-    posterDesk: 0.18, posterDeskR: 2.3, posterRoute: 0.5, posterRouteR: 1.6, clutterR: 5, clutter: 0.8, screen: 0.3, note: 0.4, champion: 0.25, championR: 2.8, wallStep: 0.025, wallMax: 0.12, huddle: 0.14, huddleFade: 240, fatigue: 0.3,
+    posterDesk: 0.18, posterDeskR: 2.3, posterRoute: 0.26, posterRouteR: 1.3, clutterR: 5, clutter: 0.8, screen: 0.3, note: 0.6, champion: 0.25, championR: 2.8, wallStep: 0.025, wallMax: 0.12, huddle: 0.22, huddleFade: 240, fatigue: 0.3,
     lunch: -0.12, rush: -0.12, fresh: 0.1, deadline: -0.14,
   };
 
@@ -94,12 +95,19 @@
   // ---------- People ----------
   // p: how likely they are to lock up on their own, before anything changes
   OH.ARCH = {
-    steady:    { label: 'Steady', p: 0.5, social: 0.5, coffee: 1, note: 'Reliable. Once something sticks, it stays stuck.' },
-    newbie:    { label: 'New starter', p: 0.42, social: 0.6, coffee: 1, note: 'Keen to fit in. Watches what everyone else does.' },
-    curious:   { label: 'Curious', p: 0.38, social: 0.6, coffee: 2, note: 'Reads everything, forgets half of it by lunch.' },
-    connector: { label: 'Connector', p: 0.3, social: 0.95, coffee: 2, note: 'Knows everyone. Always in the kitchen.' },
-    focused:   { label: 'Heads-down', p: 0.32, social: 0.3, coffee: 1, printer: true, note: 'Guards their focus. Jumps up and goes.' },
-    stretched: { label: 'Stretched', p: 0.2, social: 0.35, coffee: 1, meeting: true, note: 'Overloaded and always late for the next thing.' },
+    // sus: how strongly they respond to each family. lesson: what the game teaches about them.
+    steady:    { label: 'Steady', p: 0.5, social: 0.5, coffee: 1, sus: { rider: 1.3, elephant: 0.9, path: 1.0 }, best: 'rider',
+                 lesson: 'does what is asked once it is clear. Clear, timely information works.', note: 'Reliable. Once something sticks, it stays stuck.' },
+    newbie:    { label: 'New starter', p: 0.42, social: 0.6, coffee: 1, sus: { rider: 1.0, elephant: 1.5, path: 1.0 }, best: 'elephant',
+                 lesson: 'copies what everyone else does. Show that it is normal here.', note: 'Keen to fit in. Watches what everyone else does.' },
+    curious:   { label: 'Curious', p: 0.38, social: 0.6, coffee: 2, sus: { rider: 1.4, elephant: 1.0, path: 0.8 }, best: 'rider',
+                 lesson: 'reads every message. The right one at the right time lands.', note: 'Reads everything, forgets half of it by lunch.' },
+    connector: { label: 'Connector', p: 0.3, social: 0.95, coffee: 2, sus: { rider: 0.6, elephant: 1.6, path: 0.9 }, best: 'elephant',
+                 lesson: 'follows people, not posters. A colleague they like wins them round.', note: 'Knows everyone. Always in the kitchen.' },
+    focused:   { label: 'Heads-down', p: 0.32, social: 0.3, coffee: 1, printer: true, sus: { rider: 0.6, elephant: 0.7, path: 1.6 }, best: 'path',
+                 lesson: 'never looks up from work. Make the right thing easy, right where they are.', note: 'Guards their focus. Jumps up and goes.' },
+    stretched: { label: 'Stretched', p: 0.2, social: 0.35, coffee: 1, meeting: true, sus: { rider: 0.6, elephant: 0.9, path: 1.6 }, best: 'path',
+                 lesson: 'is too stretched to remember. Make it automatic or impossible to miss.', note: 'Overloaded and always late for the next thing.' },
   };
 
   OH.FIRST = ['Priya','Tom','Aisha','Callum','Mei','Seun','Rhys','Hannah','Kwame','Sophie','Dev','Niamh','Marcus','Zara','Ollie','Fatima','Gareth','Leah','Tariq','Eilidh','Ben','Chloe','Ravi','Grace','Jamal','Freya','Ade','Imogen','Luca','Shona','Hamza','Ellie','Femi','Rosie','Arjun','Bethan','Kai','Martha','Yusuf','Isla','Dan','Nadia','Owen','Amara','Finn','Jas'];
@@ -145,11 +153,8 @@
         { id: 'w-door', type: 'wall', x: 6.5, y: 3.5, h: 0.6, label: 'Kitchen door' },
         { id: 'w-pod', type: 'wall', x: 10.5, y: 2.6, h: 0.6, label: 'Pod end' },
         { id: 'w-gap', type: 'wall', x: 10.6, y: 5.6, h: 0.6, label: 'Corridor' },
-        { id: 'w-lift', type: 'wall', x: 1.6, y: 5.5, h: 0.6, label: 'By the lifts' },
         { id: 'w-kitchen', type: 'wall', x: 4.5, y: 2.5, h: 0.6, label: 'Kitchen' },
-        { id: 'w-meet', type: 'wall', x: 13.5, y: 4.4, h: 0.6, label: 'Meeting room' },
         { id: 's-desk', type: 'screen', x: 6.5, y: 1.0, h: 1.15, label: 'Office screen', wall: true },
-        { id: 's-meet', type: 'screen', x: 14.5, y: 1.0, h: 1.15, label: 'Meeting room screen', wall: true },
         { id: 'pod-A', type: 'pod', x: 10.5, y: 1.5, h: 0.3, pod: 'A', label: 'Window pod' },
         { id: 'pod-B', type: 'pod', x: 10.5, y: 4.4, h: 0.3, pod: 'B', label: 'Aisle pod' },
         { id: 'soc-coffee', type: 'social', x: 3.5, y: 2.4, h: 0.6, label: 'Coffee machine' },

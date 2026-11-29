@@ -688,7 +688,14 @@
     const items = furniture(W, wt);
     for (const p of W.plan || []) { const it = placed(W, p, wt); if (it) items.push(it); }
     const heads = [];
-    for (const e of (W.people || []).filter((q) => q.present)) items.push({ y: e.y + 0.16, person: e });
+    // people never stand inside each other: spread anyone sharing a spot (drawing only)
+    const present = (W.people || []).filter((q) => q.present);
+    const shown = present.map((e) => ({ e, x: e.x, y: e.y }));
+    for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) {
+      const a = shown[i], b = shown[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      if (d < 0.5) { const push = (0.5 - d) / 2, ux = d > 0.01 ? dx / d : 1, uy = d > 0.01 ? dy / d : 0; a.x -= ux * push; a.y -= uy * push * 0.6; b.x += ux * push; b.y += uy * push * 0.6; }
+    }
+    for (const q of shown) items.push({ y: q.y + 0.16, person: Object.assign(Object.create(q.e), { x: q.x, y: q.y }) });
     if (W.champ) items.push({ y: W.champ.y + 0.16, person: Object.assign({ look: OH.JORDAN.look, champion: true, mode: 'do', state: 'stand', fy: 1, fx: 1, walkPhase: 0, id: 99 }, W.champ), champ: true });
     if (W.zoe) items.push({ y: W.zoe.y + 0.16, person: Object.assign({ look: OH.ZOE.look, mode: W.zoe.moving ? 'walk' : 'do', state: 'stand', id: 42 }, W.zoe), zoe: true });
     items.sort((a, b) => a.y - b.y);

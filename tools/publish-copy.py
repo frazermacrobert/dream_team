@@ -15,6 +15,10 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 out = sys.argv[1]
 os.makedirs(os.path.join(out, 'js'), exist_ok=True)
 shutil.copy(os.path.join(root, 'style.css'), os.path.join(out, 'style.css'))
+shutil.copy(os.path.join(root, 'fonts.css'), os.path.join(out, 'fonts.css'))
+os.makedirs(os.path.join(out, 'fonts'), exist_ok=True)
+for f in os.listdir(os.path.join(root, 'fonts')):
+    shutil.copy(os.path.join(root, 'fonts', f), os.path.join(out, 'fonts', f))
 for f in os.listdir(os.path.join(root, 'js')):
     if f.endswith('.js'):
         shutil.copy(os.path.join(root, 'js', f), os.path.join(out, 'js', f))

@@ -74,5 +74,5 @@ Most balancing lives in `js/data.js`: timing and scoring in `CFG`, effect sizes 
 
 ## Notes
 
-- Fonts load from Google Fonts. Offline, the game falls back to system fonts and still plays.
+- Fonts (Barlow Condensed and DM Sans, SIL Open Font License) are hosted in `fonts/`, so the look holds without a network.
 - All art is drawn in code on a canvas. There are no image files.

@@ -47,10 +47,10 @@ const choosers = {
     const hot = S.hotspots(L, ids, r);
     const dests = Object.entries(hot.dests).sort((a, b) => b[1] - a[1]);
     const desks = Object.entries(hot.desks).sort((a, b) => b[1] - a[1]);
-    const posterFor = { kitchen: 'w-door', lift: 'w-lift', printer: 'w-lift', meeting: 'w-meet' };
+    const posterFor = { kitchen: 'w-door', lift: 'w-gap', printer: 'w-kitchen', meeting: 'w-gap' };
     const out = [];
     if (r === 1) out.push({ k: 'champion', slot: 'soc-coffee' }, { k: 'screen', slot: 's-desk' });
-    if (r === 2) out.push({ k: 'huddle', slot: 'meet' }, { k: 'screen', slot: 's-meet' });
+    if (r === 2) out.push({ k: 'huddle', slot: 'meet' });
     if (dests[0]) out.push({ k: 'poster', slot: posterFor[dests[0][0]] });
     for (const [pid] of desks.slice(0, 1)) out.push({ k: 'note', slot: 'desk-' + L.people[+pid].desk.i });
     return out;

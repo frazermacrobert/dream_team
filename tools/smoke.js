@@ -97,6 +97,8 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.waitForFunction(() => OH.UI.phase() === 'score', null, { timeout: 60000 });
   await page.waitForTimeout(1500);
   await shot('11-score');
+  const fontsOk = await page.evaluate(() => document.fonts.check('italic 900 20px "Barlow Condensed"') && document.fonts.check('700 16px "DM Sans"'));
+  console.log('FONTS LOCAL', fontsOk);
   if (await page.$('#scPitch')) {
     await page.click('#scPitch'); await page.waitForTimeout(500);
     await shot('12-pitch-intro');
@@ -104,6 +106,7 @@ fs.mkdirSync(OUT, { recursive: true });
     await shot('13-pitch-play');
     await page.keyboard.press('n'); await page.waitForTimeout(1500);
     await shot('14-pitch-result');
+    if (await page.$('#ptEnd')) { await page.click('#ptEnd'); await page.waitForTimeout(800); await shot('15-closing'); }
   }
   console.log('OVERLAPS', overlaps.length ? overlaps : 'none');
   console.log('ERRORS', errors.length ? errors : 'none');

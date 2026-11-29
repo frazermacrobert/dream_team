@@ -199,6 +199,8 @@
       if (pl.k === 'wall' && ctx.wallLocks) parts.push({ k: 'wall', ref: pl, v: Math.min(FX.wallMax, FX.wallStep * ctx.wallLocks) });
     }
     if (V.champ && ctx.influenced.has(e.id)) parts.push({ k: 'champion', ref: V.champ.ref, v: FX.champion });
+    // each personality responds differently to each family
+    for (const q of parts) { const D = OH.INTERVENTIONS[q.k]; if (D) q.v *= e.A.sus[D.fam] || 1; }
     p = clamp(p + parts.reduce((a, b) => a + b.v, 0), 0.02, 0.97);
     let o;
     if (tr.u < p) {
@@ -209,7 +211,7 @@
       for (const a of V.posters) {
         let best = -1, bd = FX.posterRouteR;
         tr.path.forEach((n, i) => { const d = dist(n.x + 0.5, n.y + 0.5, a.x, a.y); if (d <= bd && i < tr.path.length - 1) { bd = d; best = i; } });
-        if (best >= 0 && (!turn || best < turn.i)) turn = { i: best, a, chance: FX.posterRoute * clutter(a) * V.fatigue };
+        if (best >= 0 && (!turn || best < turn.i)) turn = { i: best, a, chance: FX.posterRoute * clutter(a) * V.fatigue * (e.A.sus.path || 1) };
       }
       const auto = V.placed.find((q) => q.k === 'autolock' && q.slotObj.pod === e.pod);
       if (turn && tr.u2 < turn.chance) o = { kind: 'route', cause: 'poster', ref: turn.a.p, at: turn.i, p };
@@ -352,7 +354,11 @@
   };
 
   function floatText(text, x, y, col, size) { G.floats.push({ text, x, y, col: col || '#FFFFFF', t0: G.rt, dur: size === 'xl' ? 1.6 : 1.2, size: size || 'm' }); }
-  function fx(type, x, y, o) { G.fx.push(Object.assign({ type, x, y, t0: G.rt }, o || {})); }
+  function fx(type, x, y, o) {
+    // one badge at a time, so a rush stays readable
+    if (type === 'badge' && G.fx.some((f) => f.type === 'badge' && G.rt - f.t0 < 0.5)) return;
+    G.fx.push(Object.assign({ type, x, y, t0: G.rt }, o || {}));
+  }
   function bubble(e, icon, dur) { e.bubble = { icon, t0: G.rt, dur: dur || 1.4 }; }
   function mood(e, m, dur) { e.mood = m; e.moodUntil = G.rt + (dur || 1.6); }
   function say(e, text) {
@@ -367,7 +373,9 @@
   function coin(n, x, y) {
     if (!n || G.mode !== 'live') return;
     G.L.budget += n;
-    fx('coin', x, y, { n });
+    // coins that land together merge into one
+    const near = G.fx.find((f) => f.type === 'coin' && G.rt - f.t0 < 0.25 && Math.hypot(f.x - x, f.y - y) < 2);
+    if (near) near.n += n; else fx('coin', x, y, { n });
     notify('coin', { n });
   }
 

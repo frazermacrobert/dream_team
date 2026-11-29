@@ -191,7 +191,7 @@
     if (OH.Pitch) OH.Pitch.stop();
     progress.plays++; save();
     L = OH.Sim.newLevel(Object.assign({}, OH.LEVELS[0], { seed: seedFor() }));
-    day1 = null; round = 0; UI.shown = {};
+    day1 = null; round = 0; UI.shown = {}; UI.insights = [];
     L.carried = (progress.habits || []).slice();
     if (presenter || !progress.seenDay1) beginIntro(); else beginObserve(false);
   }
@@ -362,6 +362,7 @@
     const tw = [['Fresh start', 'people are a little more careful'], ['Pizza at 12:30', 'everyone gets up at once'], ['4pm deadline', 'everyone rushes']][r];
     dock(`${tracker('build')}
       <div class="dk-main" id="dkInfo">
+        ${r > 0 && UI.insights && UI.insights.length ? insightHTML(UI.insights[UI.insights.length - 1], true) : ''}
         <div class="dk-line"><span class="chip twist c${r}">${tw[0]}</span><span>${tw[1]}.</span>
           ${hot.n ? `<span class="chip pinc">${ICON.pin}${hot.n} last time${topDest ? `, ${destName[topDest[0]].replace('the ', '')}` : ''}</span>` : ''}</div>
         ${newTools(r)}
@@ -481,7 +482,8 @@
     if (tgt) { const p = OH.astar(L.map, Math.floor(z.x), Math.floor(z.y), tgt.x, tgt.y); if (p) z.path = p; }
     const placed = L.plan.find((p) => p.slot === slot.id);
     let opts;
-    if (placed) opts = [{ k: placed.k, remove: true, locked: placed.round !== round }];
+    if (placed && placed.k === 'screen' && placed.round !== round) opts = [{ k: 'screen', renew: placed }];
+    else if (placed) opts = [{ k: placed.k, remove: true, locked: placed.round !== round }];
     else {
       const av = available(round);
       opts = L.def.interventions.filter((k) => I[k].slot === slot.type && av.includes(k)).map((k) => ({ k }));
@@ -539,6 +541,15 @@
       return;
     }
     const D = I[o.k];
+    if (o.renew) {
+      // a fresh message on the same screen, for this round
+      if (D.cost > L.budget) return;
+      L.budget -= D.cost; OH.Audio.place();
+      o.renew.round = round; o.renew.born = G.rt;
+      G.fx.push({ type: 'coinSpend', x: slot.x, y: slot.y - 0.8, t0: G.rt, n: D.cost });
+      OH.Sim.refreshPlan(); closeRing(); hud(); renderOwned(); buildDock();
+      return;
+    }
     if (D.cost > L.budget) { const b = $('ring').querySelectorAll('.ro')[i]; b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); return; }
     L.budget -= D.cost;
     OH.Audio.place();
@@ -605,6 +616,7 @@
         <span class="plus">+${reward} <small>${sc.stars ? sc.stars + '-star reward' : 'reward'}</small></span>
         <span class="tot">= ${ICON.coin}<b>${total}</b></span>
       </div>
+      ${(UI.insights || []).length ? `<div class="learned"><div class="kick">What you learned</div>${UI.insights.map((i) => insightHTML(i)).join('')}</div>` : ''}
       <p class="sc2-tip">${tip}${sc.stars < 3 ? ` <span>${nextStar} points to the next star.</span>` : ''}</p>
       <details class="more"><summary>How the score works</summary>
         <ul class="sc-lines">
@@ -657,6 +669,7 @@
     $('scrPitch').classList.remove('hidden');
     $('ptGo').onclick = () => { $('scrPitch').classList.add('hidden'); OH.Pitch.start({ mode, presenter, result: day1 && G ? `${day1.incidents.length} → ${G.ctx.incidents.length}` : null, onEnd: (r) => pitchResult(mode, r) }); UI.layout(); };
     UI.scoreKeys = [$('ptGo')];
+    UI.primary = () => $('ptGo') && $('ptGo').click();
   }
   function pitchResult(mode, r) {
     const em = mode === 'emergency';
@@ -664,13 +677,37 @@
     $('pitchCard').innerHTML = `<div class="kick">${em ? 'Emergency pitch' : 'The board'}</div>
       <h2 class="display">${r.payout >= (em ? 18 : 45) ? 'Approved' : r.payout >= (em ? 10 : 30) ? 'Approved, with notes' : 'A small yes'}</h2>
       <div class="pres-res"><div><b>${r.cleared}</b><span>objections answered</span></div><div><b>${r.crates}</b><span>evidence used</span></div><div class="pay"><b>+${r.payout}</b><span>coins</span></div></div>
-      <p>You carry <b>${progress.bank}</b> coins into the next level.</p>
-      <div class="next"><b>Level 2: Reception</b><span>Tailgating at the door, tighter money, and the secure gate. Coming soon.</span></div>
-      <div class="btnrow"><button class="btn hot" id="ptAgain"><kbd>1</kbd> Play level 1 again</button><button class="btn" id="ptTower"><kbd>2</kbd> Back to the tower</button></div>`;
+      <p>You carry <b>${progress.bank}</b> coins forward.</p>
+      <div class="btnrow"><button class="btn hot" id="ptEnd"><kbd>1</kbd> Finish</button><button class="btn" id="ptAgain"><kbd>2</kbd> Play level 1 again</button></div>`;
     $('scrPitch').classList.remove('hidden');
+    $('ptEnd').onclick = () => closingCard(r);
     $('ptAgain').onclick = () => { $('scrPitch').classList.add('hidden'); startLevel(); };
-    $('ptTower').onclick = () => UI.showStart();
-    UI.scoreKeys = [$('ptAgain'), $('ptTower')];
+    UI.scoreKeys = [$('ptEnd'), $('ptAgain')];
+    UI.primary = () => $('ptEnd').click();
+  }
+
+  // ---------- the ending: what you did, what it taught, and a question for the room ----------
+  function closingCard(pr) {
+    const d1 = day1 ? day1.incidents.length : 0, now = G && G.ctx ? G.ctx.incidents.length : 0;
+    const hab = G && G.ctx ? G.ctx.habit.size : 0;
+    const fams = ['rider', 'elephant', 'path'].map((f) => `<div class="fam" style="--fc:${FAMCOL[f]}"><b>${OH.FAMILIES[f].name}</b><span>${OH.FAMILIES[f].blurb}</span></div>`).join('');
+    const card = $('pitchCard');
+    card.classList.add('endcard');
+    card.innerHTML = `<div class="kick">Floor 4, Product and Design</div>
+      <div class="end-row">
+        <div><b>${d1} → ${now}</b><span>screens left open</span></div>
+        <div><b>${hab} of 6</b><span>made it a habit</span></div>
+        <div><b>+${pr ? pr.payout : 0}</b><span>from the board</span></div>
+      </div>
+      <p class="end-p">You watched before you acted, changed the office around people instead of lecturing them, tested it, and adjusted round by round.</p>
+      <div class="fams">${fams}</div>
+      <h2 class="end-q">${CFG.CLOSING_Q}</h2>
+      <div class="btnrow"><button class="btn" id="enAgain"><kbd>1</kbd> Play again</button><button class="btn" id="enTower"><kbd>2</kbd> Back to the tower</button></div>`;
+    $('enAgain').onclick = () => { card.classList.remove('endcard'); $('scrPitch').classList.add('hidden'); startLevel(); };
+    $('enTower').onclick = () => { card.classList.remove('endcard'); UI.showStart(); };
+    UI.scoreKeys = [$('enAgain'), $('enTower')];
+    UI.primary = null;
+    OH.Audio.star(2);
   }
 
   // ---------- input ----------
@@ -753,7 +790,8 @@
     if (phase === 'pitch') {
       if (OH.Pitch.active()) { OH.Pitch.key(k, true); if (k === 'n' || k === 'N') OH.Pitch.finish(); if (k === ' ') { ev.preventDefault(); OH.Pitch.togglePause(); } return; }
       if (/^[1-9]$/.test(k) && UI.scoreKeys && UI.scoreKeys[+k - 1]) UI.scoreKeys[+k - 1].click();
-      if ((k === 'n' || k === 'N' || k === 'Enter') && UI.scoreKeys && UI.scoreKeys[0]) UI.scoreKeys[0].click();
+      if ((k === 'n' || k === 'N' || k === 'Enter') && UI.primary) UI.primary();
+      else if ((k === 'n' || k === 'N' || k === 'Enter') && UI.scoreKeys && UI.scoreKeys[0] && UI.scoreKeys[0].id === 'ptGo') UI.scoreKeys[0].click();
       return;
     }
     if (phase === 'start') return;
@@ -762,6 +800,9 @@
       if (k === 'n' || k === 'N' || k === 'Enter') UI.primary && UI.primary();
       return;
     }
+    // presenter: R restarts the level cleanly, S skips the cold open
+    if (presenter && (k === 'r' || k === 'R')) { $('scrPause').classList.add('hidden'); startLevel(); return; }
+    if (phase === 'intro' && (k === 's' || k === 'S')) { beginObserve(true); return; }
     const paused = !$('scrPause').classList.contains('hidden');
     if (k === ' ') { ev.preventDefault(); if (paused) closePause(); else openPause(); return; }
     if (paused) { if (k === 'Escape') closePause(); return; }
@@ -835,6 +876,26 @@
     if (now - last > 100) { last = now; hud(); refreshTracker(); }
   };
 
+  // one thing each round teaches, drawn from what actually happened
+  function insightFor(r) {
+    const taught = new Set((UI.insights || []).map((i) => i.id));
+    const outs = L.itin.filter((t) => t.round === r).map((t) => ({ t, o: G.ctx.outcomes[t.id], p: L.people[t.person] })).filter((x) => x.o && !taught.has(x.p.id));
+    const fam = (o) => (o.cause && I[o.cause] ? I[o.cause].fam : null);
+    const mk = (x, good, how) => ({ id: x.p.id, fam: x.p.A.best, good, name: x.p.first, text: `${x.p.first} ${x.p.A.lesson}`, how });
+    const win = outs.find((x) => (x.o.kind === 'desk' || x.o.kind === 'route') && fam(x.o) === x.p.A.best);
+    if (win) return mk(win, true, `Your ${I[win.o.cause].name.toLowerCase()} worked on ${win.p.first}.`);
+    const gap = outs.find((x) => x.o.kind === 'open' && !x.o.nudged);
+    const missed = { rider: (n) => `No clear prompt reached ${n} this round.`, elephant: (n) => `Nobody ${n} listens to was involved this round.`, path: (n) => `Nothing made it easier for ${n} this round.` };
+    if (gap) return mk(gap, false, missed[gap.p.A.best](gap.p.first));
+    const any = outs.find((x) => fam(x.o));
+    if (any) return mk(any, fam(any.o) === any.p.A.best, `${any.p.first} responded to your ${I[any.o.cause].name.toLowerCase()}.`);
+    return null;
+  }
+  function insightHTML(ins, small) {
+    if (!ins) return '';
+    const F = OH.FAMILIES[ins.fam];
+    return `<div class="insight ${small ? 'small' : ''}" style="--fc:${FAMCOL[ins.fam]}"><span class="in-f">${F.short}</span><span class="in-t"><b>${ins.text}</b><em>${ins.how}</em></span></div>`;
+  }
   function handle(ev) {
     const Au = OH.Audio;
     if (ev.kind === 'lock') Au.lock();
@@ -851,9 +912,10 @@
     if (ev.kind === 'nudged') { const t = $('dkLiveTip'); if (t) t.innerHTML = ''; }
     if (ev.kind === 'roundEnd') {
       const r = ev.round;
+      const ins = insightFor(r); if (ins) (UI.insights = UI.insights || []).push(ins);
       if (r < CFG.ROUNDS.length - 1) setTimeout(() => { round = r + 1; beginBuild(); }, 500);
     }
-    if (ev.kind === 'end') setTimeout(() => { if (G.mode === 'observe') endObserve(); else showScore(); }, 700);
+    if (ev.kind === 'end') { if (G.mode === 'live') { const ins = insightFor(CFG.ROUNDS.length - 1); if (ins) (UI.insights = UI.insights || []).push(ins); } setTimeout(() => { if (G.mode === 'observe') endObserve(); else showScore(); }, 700); }
   }
 
   function hud() {
@@ -883,5 +945,5 @@
     if (p) UI.hoverLabel = { x: q.x, y: q.y, h: (q.h || 0.5) + 0.5, text: I[p.k].name, col: FAMCOL[I[p.k].fam] };
   }
 
-  UI.presText = () => '<b>N</b> next &nbsp; <b>Space</b> pause &nbsp; <b>1-9</b> choose &nbsp; <b>F</b> speed';
+  UI.presText = () => '<b>N</b> next &nbsp; <b>S</b> skip intro &nbsp; <b>R</b> restart &nbsp; <b>Space</b> pause &nbsp; <b>F</b> speed &nbsp; <b>M</b> sound';
 })();
