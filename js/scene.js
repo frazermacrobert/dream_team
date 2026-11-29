@@ -285,7 +285,7 @@
       if (ch === 's' || ch === 'c' || ch === 'm') out.push({ y: y + 0.45, draw: (c) => chair(c, x, y, ch, map) });
       if (ch === 'P') out.push({ y: y + 0.7, draw: (c) => plant(c, x + 0.5, y + 0.6, wt, x) });
       if (ch === 'H') out.push({ y: y + 0.9, draw: (c) => shelf(c, x, y) });
-      if (ch === 'S' && map.ch(x - 1, y) !== 'S') { let x2 = x; while (map.ch(x2 + 1, y) === 'S') x2++; for (let xx = x; xx <= x2; xx++) seen.add(xx + ',' + y); out.push({ y: y + 0.9, draw: (c) => sofa(c, x, x2, y) }); }
+      if ((ch === 'S' || ch === 'O') && map.ch(x - 1, y) !== ch) { let x2 = x; while (map.ch(x2 + 1, y) === ch) x2++; for (let xx = x; xx <= x2; xx++) seen.add(xx + ',' + y); out.push({ y: y + 0.9, draw: (c) => sofa(c, x, x2, y) }); }
       if (ch === 'p') out.push({ y: y + 0.9, draw: (c) => { const busy = (W.people || []).some((e) => e.present && e.mode === 'do' && Math.hypot(e.x - (x + 0.5), e.y - (y + 0.5)) < 1.3); c.save(); if (busy) c.translate(Math.sin(wt * 50) * v.s * 0.015, 0); printer(c, x, y, wt, busy); c.restore(); } });
       if (ch === 'L') out.push({ y: y + 0.95, draw: (c) => lift(c, x, y, W) });
     }

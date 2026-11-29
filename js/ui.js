@@ -203,7 +203,7 @@
   }
   function habitBoard() {
     const carried = new Set(L.carried || []);
-    return { x: 6.85, w: 3.75, people: L.people.map((p) => ({ name: p.first, look: p.look, on: carried.has(p.id) || (G && G.mode === 'live' && G.ctx.habit.has(p.id)) })) };
+    return { x: 7.3, w: 3.55, people: L.people.map((p) => ({ name: p.first, look: p.look, on: carried.has(p.id) || (G && G.mode === 'live' && G.ctx.habit.has(p.id)) })) };
   }
 
   // ---------- cold open: one person, one nudge ----------
@@ -294,7 +294,7 @@
       </div>`);
     $('dkGo').onclick = () => { W.hold = false; observeDock(); };
     UI.shown.replay = true;
-    if ($('dkSkip')) $('dkSkip').onclick = () => { OH.Sim.skip(); };
+    if ($('dkSkip')) $('dkSkip').onclick = () => { W.hold = false; OH.Sim.skip(); };
     UI.primary = () => $('dkGo') && $('dkGo').click();
   }
   function observeDock() {

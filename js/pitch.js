@@ -29,7 +29,7 @@
       M, mode: opts.mode, r, onEnd: opts.onEnd, t: 0, rt: 0, paused: false, done: false, started: false,
       px: 0.5, tx: 0.5, keys: {}, shots: [], objs: [], pops: [], fire: 0, nextSpawn: 0.6, nextCrate: 3.5,
       up: { rate: 1, dmg: 1, spread: 1 }, support: 3, score: 0, cleared: 0, crates: 0, spawnedHp: 0, bigI: 0, oi: 0, ei: 0, shake: 0, flash: -9,
-      countdown: 2.2, target: 0, result: opts.result,
+      countdown: 2.2, target: 0, resultText: opts.result,
     };
     for (let t = 0.6; t < M.dur - 3; t += M.every * (t > M.dur * 0.6 ? 0.85 : 1)) S.target += M.hp(t) * (t > M.dur * 0.45 ? 1.35 : 1);
     for (const b of M.big) S.target += M.hp(b) * 2.6;
@@ -247,7 +247,7 @@
     c.fillStyle = '#FFFFFF'; c.font = `900 ${fs0}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(S.mode === 'emergency' ? 'A QUICK ASK' : 'FLOOR 4: WHAT CHANGED', P.cx, sy + sh * 0.12);
     c.fillStyle = INK; c.font = `italic 900 ${sh * 0.34}px "Barlow Condensed", sans-serif`;
-    c.fillText(S.result || 'Fewer open screens', P.cx, sy + sh * 0.58);
+    c.fillText(S.resultText || 'Fewer open screens', P.cx, sy + sh * 0.58);
     if (sh > 70) { c.fillStyle = '#2F6BFF'; c.font = `800 ${sh * 0.13}px "DM Sans", sans-serif`; c.fillText('screens left open, before and after', P.cx, sy + sh * 0.86); }
 
     const shake = S.shake > 0 ? (Math.random() - 0.5) * 14 * S.shake : 0;

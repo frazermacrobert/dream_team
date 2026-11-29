@@ -444,7 +444,7 @@
   }
 
   function checkHabit(e) {
-    if (!e.habit && G.ctx.habit.has(e.id)) {
+    if (!e.habit && G.ctx.habit.has(e.id) && G.mode === 'live') {
       e.habit = true;
       fx('habit', e.x, e.y);
       // stagger labels so two habits at once never print over each other
