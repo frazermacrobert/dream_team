@@ -46,7 +46,10 @@
     $('btnQuit').onclick = () => { closePause(); UI.showStart(); };
     $('btnSpeed').onclick = cycleSpeed;
     $('btnReset').onclick = () => {
-      if (confirm('Reset all floors and stars?')) { progress = { unlocked: 1, stars: {}, seen: {} }; saveProgress(); UI.showStart(); }
+      const b = $('btnReset');
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to wipe all stars'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Reset progress'; }, 3000); return; }
+      delete b.dataset.armed; b.textContent = 'Reset progress';
+      progress = { unlocked: 1, stars: {}, seen: {} }; saveProgress(); UI.showStart(); toast('Progress reset.', 'info');
     };
     $('btnRotateOk').onclick = () => { rotateDismissed = true; checkRotate(); };
     $('howto').innerHTML = howToHTML();
