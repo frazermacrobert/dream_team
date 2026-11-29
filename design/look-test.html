@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Office Hours look test</title>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,800;0,900;1,800;1,900&family=DM+Sans:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../style.css" />
+  <style>body { background: #120E2A; } #dock { display: flex; }</style>
+</head>
+<body data-dock="bottom" data-phase="live">
+  <div id="app">
+    <canvas id="game"></canvas>
+    <header id="hud">
+      <div class="hud-left">
+        <button class="iconbtn" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.5" fill="#120E2A"/><rect x="14" y="4" width="5" height="16" rx="1.5" fill="#120E2A"/></svg></button>
+        <div class="floor-chip"><span class="fl">4</span><span class="ft"><b>Day two</b><i>Morning</i></span></div>
+      </div>
+      <div class="hud-mid"><div class="clock reveal on"><b id="t">09:52</b><div class="daybar"><i style="width:18%"></i></div></div></div>
+      <div class="hud-right"><div class="pillbox budget reveal on"><span class="pi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#FFB800" stroke="#C98A00" stroke-width="2"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#FFE08A" stroke-width="2"/></svg></span><b>34</b></div></div>
+    </header>
+    <div id="dock"></div>
+  </div>
+  <script src="../js/util.js"></script>
+  <script src="../js/data.js"></script>
+  <script src="../js/sim.js"></script>
+  <script src="../js/render.js"></script>
+  <script src="../js/scene.js"></script>
+  <script>
+  (function () {
+    const OH = window.OH;
+    // the smaller office
+    OH.MAPS.l2look = {
+      rows: [
+        '#################',
+        '#KKCKg.sss..gmm.#',
+        '#w...g.DDD..gMM.#',
+        '#.cTc..DDD...MM.#',
+        '#.cTcg.sss..gmm.#',
+        'L..p..........P.#',
+        '#################',
+      ],
+      zones: [['kitchen', 1, 1, 4, 4], ['desks', 6, 1, 11, 4], ['meeting', 13, 1, 15, 4], ['hub', 0, 5, 16, 5]],
+      fallbackZone: 'corridor',
+    };
+    const def = Object.assign({}, OH.LEVELS[0], {
+      map: 'l2look',
+      dests: { kitchen: { x: 4.5, y: 3.5 }, lift: { x: 0.6, y: 5.5 }, printer: { x: 3.5, y: 5.2 }, meeting: { x: 12.5, y: 3.5 } },
+      slots: [
+        { id: 'w-door', type: 'wall', x: 6.5, y: 3.3, label: 'Kitchen door' },
+        { id: 'soc-coffee', type: 'social', x: 3.5, y: 2.4, label: 'Coffee machine' },
+      ],
+    });
+    const L = OH.Sim.newLevel(def);
+    L.plan = [{ k: 'poster', slot: 'w-door', round: 0 }, { k: 'champion', slot: 'soc-coffee', round: 0 }, { k: 'note', slot: 'desk-4', round: 0 }];
+    const G = OH.Sim.startDay(L, 'live');
+    // play the morning until someone walks off with their screen open
+    let guard = 0;
+    while (guard++ < 40000 && !(G.t > 585 && G.live.length)) { OH.Sim.update(1 / 30); G.events.length = 0; }
+    for (let i = 0; i < 12; i++) { OH.Sim.update(1 / 30); G.events.length = 0; }
+    G.live.forEach((l) => (l.e.hint = true));
+    const habitPeople = new Set([0, 3]);
+    G.people.forEach((e) => { if (habitPeople.has(e.id)) e.habit = true; });
+    const W = Object.assign({}, G, {
+      habitBoard: { x: 7.0, w: 3.6, people: L.people.map((p) => ({ name: p.first, look: p.look, on: habitPeople.has(p.id) })) },
+    });
+    document.getElementById('t').textContent = OH.fmtTime(G.t);
+    document.getElementById('dock').innerHTML = `
+      <div class="trk">
+        <div class="trk-r cur"><span class="trk-n">Morning</span><span class="trk-v"><b>1</b><small>vs <i>5</i></small></span></div>
+        <div class="trk-r"><span class="trk-n">Lunch</span><span class="trk-v"><b></b><small>vs <i>3</i></small></span></div>
+        <div class="trk-r"><span class="trk-n">Afternoon</span><span class="trk-v"><b></b><small>vs <i>2</i></small></span></div>
+      </div>
+      <div class="dk-main"><div class="dk-nudge"><span class="nc-l">Nudges</span>
+        <span class="nc full" style="--f:1"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4h3l8 5V5L6 10z" fill="#fff"/><path d="M17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11"/></svg></span>
+        <span class="nc" style="--f:.4"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4h3l8 5V5L6 10z" fill="#fff"/><path d="M17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11"/></svg></span>
+      </div></div>`;
+
+    const cv = document.getElementById('game'), c = cv.getContext('2d');
+    const S = OH.Scene;
+    function frame() {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = window.innerWidth, h = window.innerHeight;
+      if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.width = w + 'px'; cv.style.height = h + 'px'; }
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const hud = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hud-h')) || 64;
+      const compact = h <= 560;
+      const dock = document.getElementById('dock');
+      let area;
+      if (compact) {
+        Object.assign(dock.style, { left: 'auto', right: '8px', top: hud + 4 + 'px', bottom: '8px', width: '232px', height: 'auto', flexDirection: 'column', alignItems: 'stretch' });
+        area = { x: 0, y: hud, w: w - 244, h: h - hud };
+      } else {
+        Object.assign(dock.style, { left: '8px', right: '8px', bottom: '8px', top: 'auto', height: '120px' });
+        area = { x: 0, y: hud, w, h: h - hud - 130 };
+      }
+      S.fit(L.map, area);
+      S.draw(c, W, w, h, dpr);
+      // the live marker and the hand, over the person who left their screen open
+      for (const hd of S.heads) {
+        const e = hd.it.person;
+        if (!G.live.some((l) => l.e === e)) continue;
+        const s = S.view().s, R0 = Math.max(16, s * 0.3), cy = hd.y - s * 0.45;
+        c.fillStyle = '#120E2A'; c.beginPath(); c.arc(hd.x, cy, R0 + 2, 0, 7); c.fill();
+        c.fillStyle = '#FF7A1A'; c.beginPath(); c.arc(hd.x, cy, R0, 0, 7); c.fill();
+        c.strokeStyle = '#FFE14D'; c.lineWidth = Math.max(3, s * 0.06); c.beginPath(); c.arc(hd.x, cy, R0 + 5, -Math.PI / 2, Math.PI * 0.9); c.stroke();
+        OH.R.icon(c, 'unlock', hd.x, cy + R0 * 0.08, R0 * 0.55, '#FFFFFF');
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    window.__ready = true;
+  })();
+  </script>
+</body>
+</html>
