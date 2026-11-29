@@ -1,77 +1,106 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Project Dream Team</title>
-  <link rel="stylesheet" href="style.css"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#120E2A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Office Hours</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,800;0,900;1,800;1,900&family=DM+Sans:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="wrap">
-    <header class="topbar">
-      <h1>Project Dream Team</h1>
-      <div class="actions">
-        <button id="resetBtn" class="btn subtle">Reset</button>
-        <button id="downloadBtn" class="btn">Download JSON</button>
-        <button id="submitBtn" class="btn primary">Submit Team</button>
+  <div id="app">
+    <canvas id="game" aria-label="The office floor"></canvas>
+
+    <header id="hud" class="hidden">
+      <div class="hud-left">
+        <button id="btnPause" class="iconbtn" aria-label="Pause"></button>
+        <div class="floor-chip"><span class="fl" id="hudFloor">4</span><span class="ft"><b id="hudTitle">Floor</b><i id="hudBeh">Behaviour</i></span></div>
+      </div>
+      <div class="hud-mid">
+        <div class="clock"><b id="hudTime">08:30</b><div class="daybar"><i id="hudDay"></i></div></div>
+        <div class="target">
+          <div class="tlabel"><b id="hudPct">0%</b><span id="hudTarget">of people locking screens</span></div>
+          <div class="tbar"><i id="hudBar"></i><em id="hudMark"></em></div>
+        </div>
+      </div>
+      <div class="hud-right">
+        <div class="res" id="resBudget" title="Budget"><span class="ri"></span><b>0</b><small>Budget</small></div>
+        <div class="res" id="resAttn" title="Attention"><span class="ri"></span><b>0</b><small>Attention</small></div>
+        <div class="res" id="resTrust" title="Trust"><span class="ri"></span><b>0</b><small>Trust</small></div>
+        <div class="res fat" id="resFat" title="Communication fatigue"><span class="ri"></span><b>0</b><small>Fatigue</small></div>
+        <button id="btnSpeed" class="speedbtn" aria-label="Simulation speed">1×</button>
       </div>
     </header>
 
-    <section class="pitch-wrap">
-      <div class="pitch">
-        <div class="stripe"></div>
-        <div class="halfway"></div>
-        <div class="box penalty"></div>
-        <div class="circle center"></div>
+    <nav id="toolbar" class="hidden" aria-label="Interventions"></nav>
+    <div id="hint" class="hidden"></div>
+    <aside id="panel" class="hidden" aria-live="polite"></aside>
+    <div id="toasts"></div>
+    <div id="coach" class="hidden"></div>
 
-        <!-- Positions -->
-        <div class="pos pm" data-role="pm">
-          <div class="label">Project Manager</div>
-          <button class="slot" data-slot="pm"></button>
-        </div>
-
-        <div class="pos creative1" data-role="creative" data-sub="1">
-          <div class="label">Creative 1</div>
-          <button class="slot" data-slot="creative1"></button>
-        </div>
-
-        <div class="pos creative2" data-role="creative" data-sub="2">
-          <div class="label">Creative 2</div>
-          <button class="slot" data-slot="creative2"></button>
-        </div>
-
-        <div class="pos consultant" data-role="consultant">
-          <div class="label">Consultant</div>
-          <button class="slot" data-slot="consultant"></button>
-        </div>
-
-        <div class="pos specialist" data-role="specialist">
-          <div class="label">Specialist</div>
-          <button class="slot" data-slot="specialist"></button>
-        </div>
+    <!-- start -->
+    <section id="scrStart" class="screen">
+      <div class="sunset">
+        <div class="sun"></div>
+        <svg class="skyline" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <g fill="#2A1650">
+            <rect x="20" y="140" width="70" height="160"/><rect x="100" y="90" width="50" height="210"/><rect x="160" y="170" width="90" height="130"/>
+            <rect x="820" y="120" width="60" height="180"/><rect x="890" y="70" width="80" height="230"/><rect x="980" y="150" width="60" height="150"/><rect x="1050" y="110" width="70" height="190"/><rect x="1130" y="180" width="70" height="120"/>
+          </g>
+          <g fill="#1A0F3A">
+            <path d="M300 300 C 305 230, 300 190, 312 150" stroke="#1A0F3A" stroke-width="6" fill="none"/>
+            <path d="M312 150 q -40 -5 -70 25 M312 150 q 40 -10 70 15 M312 150 q -20 -30 -55 -30 M312 150 q 25 -30 60 -25" stroke="#1A0F3A" stroke-width="7" fill="none" stroke-linecap="round"/>
+            <path d="M740 300 C 745 240, 738 205, 750 170" stroke="#1A0F3A" stroke-width="6" fill="none"/>
+            <path d="M750 170 q -40 -5 -70 25 M750 170 q 40 -10 70 15 M750 170 q -20 -30 -55 -30 M750 170 q 25 -30 60 -25" stroke="#1A0F3A" stroke-width="7" fill="none" stroke-linecap="round"/>
+          </g>
+        </svg>
       </div>
-
-      <aside class="sidebar">
-        <div class="pos manager" data-role="manager">
-          <div class="label">Supporting Function</div>
-          <button class="slot" data-slot="manager"></button>
+      <div class="start-inner">
+        <div class="brand">
+          <div class="kicker">The Meridian, 14 floors of people</div>
+          <h1 class="logo"><span>Office</span><span>Hours</span></h1>
+          <p class="strap">You can't make anyone do anything. You can change the day around them.</p>
         </div>
-
-        <div class="legend">
-          <p><strong>How it works</strong></p>
-          <ol>
-            <li>Click + to pick a team member.</li>
-            <li>Each person can only appear once.</li>
-            <li>Click a filled circle to change your pick.</li>
-          </ol>
-        </div>
-      </aside>
+        <div class="tower" id="tower" aria-label="Choose a floor"></div>
+      </div>
+      <button class="linkbtn" id="btnReset">Reset progress</button>
     </section>
 
-    <div id="menu" class="menu hidden" role="listbox" aria-label="options"></div>
-    <div id="toast" class="toast hidden"></div>
-  </main>
+    <!-- floor brief -->
+    <section id="scrBrief" class="screen overlay hidden"><div class="card brief" id="briefCard"></div></section>
+    <!-- pause -->
+    <section id="scrPause" class="screen overlay hidden">
+      <div class="card pausecard">
+        <h2 class="display">Paused</h2>
+        <div class="howto" id="howto"></div>
+        <div class="btnrow">
+          <button class="btn primary" id="btnResume">Resume</button>
+          <button class="btn" id="btnRestart">Restart day</button>
+          <button class="btn" id="btnQuit">Back to the tower</button>
+        </div>
+      </div>
+    </section>
+    <!-- report -->
+    <section id="scrReport" class="screen overlay hidden"><div class="card report" id="reportCard"></div></section>
+    <!-- portrait nag -->
+    <div id="rotate" class="hidden">
+      <div class="rot-card">
+        <div class="phone-ic"></div>
+        <p><b>Turn your phone sideways</b><br />The office fits much better in landscape.</p>
+        <button class="btn" id="btnRotateOk">Play anyway</button>
+      </div>
+    </div>
+  </div>
 
-  <script src="app.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>
