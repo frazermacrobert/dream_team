@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8" />
+<title>Office Hours: lit diorama target</title>
+<link rel="stylesheet" href="../../fonts.css" />
+<style>
+  html, body { margin: 0; height: 100%; background: #14112B; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="data.js"></script>
+<script>
+/* Direction 1: a lit diorama, and the shape of the day.
+   Strict palette: navy ink, warm cream, magenta-coral for what went wrong, gold for light. */
+(async function () {
+  await Promise.all(['italic 900 40px "Barlow Condensed"', '800 20px "Barlow Condensed"', '700 16px "DM Sans"'].map((f) => document.fonts.load(f)));
+  const T = window.TARGET;
+  const P = {
+    ink: '#16123A', ink2: '#2A2458', cream: '#F4EDE3', cream2: '#E9DFD2', cream3: '#D9CCBC',
+    paper: '#FBF7F1', coral: '#FF4F6E', coralSoft: '#FF8A9B', gold: '#FFC56B', blue: '#5B6CFF', green: '#19B37D',
+  };
+  const cv = document.getElementById('c'), dpr = Math.min(2, devicePixelRatio || 1);
+  const W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const mapW = T.rows[0].length, mapH = T.rows.length;
+  const ch = (x, y) => (x < 0 || y < 0 || x >= mapW || y >= mapH ? '#' : T.rows[y][x]);
+  const K = 0.8, U = 0.85, WALL = 1.6;
+  const compact = H < 560;
+  // fit: leave room for the type on the left on wide screens
+  const areaX = compact ? 10 : W * 0.04, areaW = compact ? W - 20 : W * 0.92, areaY = compact ? 70 : H * 0.12, areaH = compact ? H - 90 : H * 0.8;
+  const s = Math.min(areaW / (mapW - 1), areaH / ((mapH - 0.6) * K + WALL * U + 0.4));
+  const ox = areaX + (areaW - mapW * s) / 2, oy = areaY + (areaH - ((mapH - 0.6) * K + WALL * U) * s) / 2 + WALL * U * s;
+  const px = (x) => ox + x * s, py = (y, h) => oy + y * s * K - (h || 0) * s * U;
+  const rr = (g, x, y, w, h, r) => { r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  const layer = () => { const l = document.createElement('canvas'); l.width = W * dpr; l.height = H * dpr; const g = l.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return [l, g]; };
+
+  // ---------- backdrop: dusk over the city ----------
+  const bg = c.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#1B1545'); bg.addColorStop(0.55, '#3A1D5C'); bg.addColorStop(1, '#14112B');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  const sun = c.createRadialGradient(W * 0.72, H * 0.42, 0, W * 0.72, H * 0.42, H * 0.7);
+  sun.addColorStop(0, 'rgba(255,170,110,0.55)'); sun.addColorStop(0.35, 'rgba(255,79,110,0.22)'); sun.addColorStop(1, 'rgba(255,79,110,0)');
+  c.fillStyle = sun; c.fillRect(0, 0, W, H);
+  // skyline, two depths
+  for (const [col, hmax, n, seed] of [['rgba(22,18,58,0.55)', 0.42, 26, 3], ['rgba(16,13,44,0.85)', 0.28, 16, 9]]) {
+    c.fillStyle = col;
+    for (let i = 0; i < n; i++) { const bw = W / n * 1.15, h = H * (0.1 + ((i * 37 + seed) % 13) / 13 * hmax); c.fillRect(i * W / n - 4, H - h, bw * 0.86, h); }
+  }
+
+  // ---------- the office, flat and calm ----------
+  const [baseL, b] = layer();
+  // slab
+  b.fillStyle = 'rgba(8,6,24,0.55)'; b.beginPath(); b.ellipse(px(mapW / 2), py(mapH - 0.6) + s * 0.55, (mapW - 1) * s * 0.52, s * 0.42, 0, 0, Math.PI * 2); b.fill();
+  b.fillStyle = P.ink2; rr(b, px(0.75), py(mapH - 1) - s * 0.06, (mapW - 1.5) * s, s * 0.26, s * 0.06); b.fill();
+  // floor
+  for (let y = 1; y < mapH - 1; y++) for (let x = 0; x < mapW; x++) {
+    const k = ch(x, y); if (k === '#') continue;
+    const kitchen = x >= 1 && x <= 4 && y <= 4, meeting = x >= 13 && x <= 15 && y <= 4, hub = y === 5;
+    b.fillStyle = kitchen ? '#EBDCC6' : meeting ? '#E6DDEA' : hub ? '#F1EAE0' : P.cream;
+    b.fillRect(px(x), py(y), s + 0.6, s * K + 0.6);
+    if (kitchen) { b.fillStyle = 'rgba(22,18,58,0.06)'; for (let i = 1; i < 4; i++) b.fillRect(px(x), py(y) + s * K * i / 4, s, 1); }
+  }
+  // back wall and windows
+  b.fillStyle = P.paper; b.fillRect(px(0.75), py(1, WALL), (mapW - 1.5) * s, WALL * U * s);
+  b.fillStyle = P.cream2; b.fillRect(px(0.75), py(1) - s * 0.1, (mapW - 1.5) * s, s * 0.1);
+  for (let x = 6; x < mapW - 1; x++) {
+    if ('KCwH'.includes(ch(x, 1))) continue;
+    const X = px(x) + s * 0.1, Y = py(1, WALL - 0.2), w = s * 0.8, h = s * U;
+    const wg = b.createLinearGradient(0, Y, 0, Y + h); wg.addColorStop(0, '#FF9A6B'); wg.addColorStop(1, '#FFD39A');
+    b.fillStyle = wg; rr(b, X, Y, w, h, s * 0.04); b.fill();
+  }
+  // kitchen cabinets: quiet blocks
+  for (let x = 1; x <= 4; x++) { b.fillStyle = '#FFFFFF'; rr(b, px(x) + s * 0.06, py(1, WALL - 0.25), s * 0.88, s * 0.5, s * 0.05); b.fill(); }
+  // side walls
+  b.fillStyle = P.cream3; b.fillRect(px(0.75), py(1, 0.3), s * 0.25, py(mapH - 1) - py(1) + s * 0.3 * U); b.fillRect(px(mapW - 1), py(1, 0.3), s * 0.25, py(mapH - 1) - py(1) + s * 0.3 * U);
+  b.fillStyle = P.cream3; b.fillRect(px(0.75), py(mapH - 1, 0.18), (mapW - 1.5) * s, s * 0.18 * U);
+
+  // furniture as boxes: footprint, height, colour. Used for both the object and its shadow.
+  const boxes = [];
+  const seen = new Set();
+  for (let y = 1; y < mapH - 1; y++) for (let x = 0; x < mapW; x++) {
+    const k = ch(x, y), key = x + ',' + y; if (seen.has(key)) continue;
+    const block = (char) => { let x2 = x, y2 = y; while (ch(x2 + 1, y) === char) x2++; while (ch(x, y2 + 1) === char) y2++; for (let yy = y; yy <= y2; yy++) for (let xx = x; xx <= x2; xx++) seen.add(xx + ',' + yy); return [x2, y2]; };
+    if (k === 'D') { const [x2, y2] = block('D'); boxes.push({ x: x + 0.02, y: y + 0.05, w: x2 - x + 0.96, d: y2 - y + 0.9, h: 0.5, top: P.paper, front: P.cream3, desk: true }); }
+    else if (k === 'K' || k === 'C') boxes.push({ x, y: y + 0.05, w: 1, d: 0.85, h: 0.62, top: '#FFFFFF', front: P.cream2, coffee: k === 'C' });
+    else if (k === 'T') { const [x2, y2] = block('T'); boxes.push({ x: x + 0.1, y: y + 0.1, w: x2 - x + 0.8, d: y2 - y + 0.8, h: 0.45, top: '#E8C9A0', front: '#D4AE80' }); }
+    else if (k === 'M') { const [x2, y2] = block('M'); boxes.push({ x: x + 0.1, y: y + 0.1, w: x2 - x + 0.8, d: y2 - y + 0.8, h: 0.45, top: '#FFFFFF', front: P.cream3 }); }
+    else if (k === 'H') boxes.push({ x: x + 0.1, y: y + 0.45, w: 0.8, d: 0.4, h: 1.05, top: P.cream2, front: '#CDBDA8', shelf: true });
+    else if (k === 'O') { const [x2] = block('O'); boxes.push({ x: x + 0.05, y: y + 0.35, w: x2 - x + 0.9, d: 0.5, h: 0.5, top: P.coralSoft, front: P.coral, soft: true }); }
+    else if (k === 'p') boxes.push({ x: x + 0.15, y: y + 0.3, w: 0.7, d: 0.55, h: 0.6, top: '#FFFFFF', front: P.cream3 });
+    else if (k === 'w') boxes.push({ x: x + 0.3, y: y + 0.4, w: 0.4, d: 0.4, h: 0.9, top: '#CFE0FF', front: '#B8CBF2' });
+    else if (k === 's' || k === 'c' || k === 'm') boxes.push({ x: x + 0.27, y: y + 0.32, w: 0.46, d: 0.36, h: 0.32, top: k === 's' ? P.ink2 : '#FFFFFF', front: k === 's' ? P.ink : P.cream3, chair: true });
+    else if (k === 'P') boxes.push({ x: x + 0.3, y: y + 0.4, w: 0.4, d: 0.35, h: 0.75, top: '#2FA36B', front: '#1F7F52', plant: true });
+    else if (k === 'g') boxes.push({ x: x + 0.42, y, w: 0.16, d: 1, h: 1.2, top: 'rgba(255,255,255,0.65)', front: 'rgba(200,215,255,0.35)', glass: true });
+  }
+
+  // ---------- light: soft shadows cast away from the windows ----------
+  const [shL, sh] = layer();
+  const LX = 0.55, LY = 0.95; // late sun from the back right, shadows fall forward and left
+  sh.fillStyle = P.ink;
+  for (const q of boxes) {
+    if (q.glass) continue;
+    const len = q.h * 1.15;
+    sh.beginPath();
+    sh.moveTo(px(q.x), py(q.y + q.d)); sh.lineTo(px(q.x + q.w), py(q.y + q.d)); sh.lineTo(px(q.x + q.w), py(q.y));
+    sh.lineTo(px(q.x + q.w - LX * len), py(q.y + LY * len)); sh.lineTo(px(q.x - LX * len), py(q.y + q.d + LY * len)); sh.closePath(); sh.fill();
+  }
+  // corners and walls darken a little
+  sh.fillRect(px(0.75), py(1), (mapW - 1.5) * s, s * 0.25);
+  c.drawImage(baseL, 0, 0, W, H);
+  c.save(); c.globalAlpha = 0.22; c.filter = `blur(${s * 0.12}px)`; c.drawImage(shL, 0, 0, W, H); c.restore();
+  // window light falling on the floor
+  c.save(); c.globalCompositeOperation = 'screen';
+  for (let x = 6; x < mapW - 1; x++) {
+    if ('KCwH'.includes(ch(x, 1))) continue;
+    const g = c.createLinearGradient(0, py(1), 0, py(4.5));
+    g.addColorStop(0, 'rgba(255,197,107,0.38)'); g.addColorStop(1, 'rgba(255,197,107,0)');
+    c.fillStyle = g; c.beginPath(); c.moveTo(px(x + 0.1), py(1)); c.lineTo(px(x + 0.9), py(1)); c.lineTo(px(x + 0.9 - 1.6), py(4.5)); c.lineTo(px(x + 0.1 - 1.6), py(4.5)); c.closePath(); c.fill();
+  }
+  c.restore();
+
+  // ---------- the shape of the day: everyone's trails ----------
+  const [trL, tr] = layer();
+  const tone = ['#6B5BFF', '#4F7CFF', '#8A63FF', '#5A8CFF', '#7A6CFF', '#6E59E8'];
+  T.trails.forEach((pts, i) => {
+    // smooth each run between gaps
+    let run = [];
+    const flush = () => {
+      if (run.length < 3) { run = []; return; }
+      for (let j = 1; j < run.length - 1; j++) {
+        const a = run[j - 1], m = run[j], n = run[j + 1];
+        const open = m[2] === 1;
+        tr.strokeStyle = open ? 'rgba(255,79,110,0.95)' : tone[i % tone.length] + '70';
+        tr.lineWidth = open ? s * 0.075 : s * 0.04;
+        tr.lineCap = 'round';
+        tr.beginPath();
+        tr.moveTo(px((a[0] + m[0]) / 2), py((a[1] + m[1]) / 2 + 0.15));
+        tr.quadraticCurveTo(px(m[0]), py(m[1] + 0.15), px((m[0] + n[0]) / 2), py((m[1] + n[1]) / 2 + 0.15));
+        tr.stroke();
+      }
+      run = [];
+    };
+    for (const p of pts) { if (p === null) flush(); else run.push(p); }
+    flush();
+  });
+  // a glow under the open-screen walks
+  c.save(); c.filter = `blur(${s * 0.16}px)`; c.globalAlpha = 0.7; c.drawImage(trL, 0, 0, W, H); c.restore();
+  c.drawImage(trL, 0, 0, W, H);
+
+  // ---------- furniture on top, back to front ----------
+  boxes.sort((p1, p2) => (p1.y + p1.d) - (p2.y + p2.d));
+  const deskPeople = {}; T.people.forEach((p) => { deskPeople[p.desk] = p; });
+  for (const q of boxes) {
+    const X = px(q.x), Wd = q.w * s, yTop = py(q.y, q.h), yF = py(q.y + q.d, q.h), yB = py(q.y + q.d);
+    const r = q.chair || q.plant ? s * 0.12 : s * 0.05;
+    c.fillStyle = q.front; rr(c, X, yF - r, Wd, yB - yF + r, r); c.fill();
+    c.fillStyle = q.top; rr(c, X, yTop, Wd, yF - yTop, r); c.fill();
+    if (q.desk) {
+      // a quiet divider, and a laptop per desk with its screen state
+      c.fillStyle = P.cream2; c.fillRect(X + s * 0.05, py(q.y + q.d / 2, q.h) - s * 0.02, Wd - s * 0.1, s * 0.04);
+      for (const d of T.desks) {
+        const up = d.side > 0, lx = px(d.x + 0.5), ly = py(d.y + (up ? 0.62 : 0.38), q.h);
+        c.fillStyle = up ? P.ink : '#B9B3D6'; rr(c, lx - s * 0.26, ly - s * 0.3, s * 0.52, s * 0.3, s * 0.04); c.fill();
+        if (up) { c.fillStyle = '#7C8CFF'; rr(c, lx - s * 0.22, ly - s * 0.26, s * 0.44, s * 0.22, s * 0.03); c.fill(); }
+      }
+    }
+    if (q.shelf) { const cols = [P.coral, P.blue, P.gold, P.ink2, P.green]; for (let i = 0; i < 5; i++) { c.fillStyle = cols[i]; c.fillRect(X + s * (0.1 + i * 0.13), yF + s * 0.08, s * 0.09, s * 0.3); } }
+    if (q.coffee) { c.fillStyle = P.ink; rr(c, X + s * 0.28, yTop - s * 0.5, s * 0.44, s * 0.5, s * 0.06); c.fill(); }
+    if (q.plant) { c.fillStyle = '#2FA36B'; for (let i = 0; i < 5; i++) { c.beginPath(); c.ellipse(X + Wd / 2 + (i - 2) * s * 0.1, yTop - s * 0.25, s * 0.1, s * 0.28, (i - 2) * 0.35, 0, Math.PI * 2); c.fill(); } }
+  }
+
+  // ---------- a few people, packing up for the day ----------
+  const figure = (x, y, col, skin, facing) => {
+    const X = px(x), Y = py(y + 0.1);
+    c.fillStyle = 'rgba(22,18,58,0.25)'; c.beginPath(); c.ellipse(X, Y + s * 0.05, s * 0.22, s * 0.08, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = col; rr(c, X - s * 0.18, Y - s * 0.62, s * 0.36, s * 0.55, s * 0.16); c.fill();
+    c.fillStyle = skin; c.beginPath(); c.arc(X, Y - s * 0.8, s * 0.17, 0, Math.PI * 2); c.fill();
+    if (facing) { c.fillStyle = P.ink; c.beginPath(); c.arc(X - s * 0.06, Y - s * 0.8, s * 0.02, 0, 7); c.arc(X + s * 0.06, Y - s * 0.8, s * 0.02, 0, 7); c.fill(); }
+  };
+  const muted = ['#5B6CFF', '#FF4F6E', '#2A2458', '#FFB25B', '#19B37D', '#8A63FF'];
+  T.people.forEach((p, i) => { if (i % 2) return; const d = T.desks[p.desk]; figure(d.sx + 0.5, d.sy + 0.5, muted[i], p.look.skin, d.side < 0); });
+
+  // ---------- pins: where it went wrong, glowing ----------
+  const byDesk = {};
+  for (const pn of T.pins) { const k = pn.x + ',' + pn.y; byDesk[k] = byDesk[k] || { x: pn.x, y: pn.y, n: 0 }; byDesk[k].n++; }
+  for (const k in byDesk) {
+    const pn = byDesk[k], X = px(pn.x), Y = py(pn.y, 0.55);
+    const g = c.createRadialGradient(X, Y, 0, X, Y, s * 0.6);
+    g.addColorStop(0, 'rgba(255,79,110,0.55)'); g.addColorStop(1, 'rgba(255,79,110,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(X, Y, s * 0.6, 0, Math.PI * 2); c.fill();
+    c.fillStyle = P.coral; c.beginPath(); c.arc(X, Y, s * 0.13, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#FFFFFF'; c.lineWidth = Math.max(2, s * 0.03); c.stroke();
+    c.fillStyle = '#FFFFFF'; c.font = `900 ${s * 0.16}px "Barlow Condensed"`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(pn.n, X, Y + 1);
+  }
+
+  // ---------- grade: tilt-shift, vignette, grain ----------
+  const snap = document.createElement('canvas'); snap.width = cv.width; snap.height = cv.height; snap.getContext('2d').drawImage(cv, 0, 0);
+  const [blurL, bl] = layer();
+  bl.filter = `blur(${Math.max(3, s * 0.07)}px)`; bl.drawImage(snap, 0, 0, W, H); bl.filter = 'none';
+  bl.globalCompositeOperation = 'destination-in';
+  const m = bl.createLinearGradient(0, 0, 0, H);
+  m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(0.2, 'rgba(0,0,0,0)'); m.addColorStop(0.8, 'rgba(0,0,0,0)'); m.addColorStop(1, 'rgba(0,0,0,1)');
+  bl.fillStyle = m; bl.fillRect(0, 0, W, H);
+  c.drawImage(blurL, 0, 0, W, H);
+  const v = c.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H * 1.05);
+  v.addColorStop(0, 'rgba(20,17,43,0)'); v.addColorStop(1, 'rgba(20,17,43,0.55)');
+  c.fillStyle = v; c.fillRect(0, 0, W, H);
+  const grain = c.createImageData(cv.width, cv.height);
+  for (let i = 0; i < grain.data.length; i += 4) { const n = Math.random() * 255; grain.data[i] = grain.data[i + 1] = grain.data[i + 2] = n; grain.data[i + 3] = 9; }
+  const gl = document.createElement('canvas'); gl.width = cv.width; gl.height = cv.height; gl.getContext('2d').putImageData(grain, 0, 0);
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(gl, 0, 0); c.restore();
+
+  // ---------- type: information design, in the scene ----------
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  const tx = compact ? 14 : W * 0.045;
+  c.fillStyle = P.gold; c.font = `800 ${compact ? 12 : 18}px "Barlow Condensed"`; c.fillText('FLOOR 4   DAY ONE   17:00', tx, compact ? 26 : H * 0.07);
+  c.fillStyle = P.cream; c.font = `italic 900 ${compact ? 30 : 64}px "Barlow Condensed"`; c.fillText('THE SHAPE OF THE DAY', tx, compact ? 58 : H * 0.07 + 62);
+  // callouts with leader lines to where the knots are
+  const callout = (wx, wy, label, sub, dx) => {
+    const X = px(wx), Y = py(wy, 0.4), LX2 = X + dx, LY2 = py(1, WALL) - (compact ? 30 : 34);
+    c.strokeStyle = P.cream; c.lineWidth = 1.5; c.beginPath(); c.moveTo(X, Y); c.lineTo(LX2, LY2); c.stroke();
+    c.fillStyle = P.cream; c.beginPath(); c.arc(X, Y, 4, 0, 7); c.fill();
+    c.font = `italic 900 ${compact ? 16 : 30}px "Barlow Condensed"`; c.fillStyle = P.cream; const cl = (x, w) => Math.max(12, Math.min(x, c.canvas.width / (window.devicePixelRatio || 1) - w - 12)); c.fillText(label, cl(LX2 + (dx < 0 ? -c.measureText(label).width - 8 : 8), c.measureText(label).width), LY2 + 4);
+    c.font = `700 ${compact ? 10 : 15}px "DM Sans"`; c.fillStyle = P.coralSoft; c.fillText(sub, cl(LX2 + (dx < 0 ? -c.measureText(sub).width - 8 : 8), c.measureText(sub).width), LY2 + (compact ? 18 : 26));
+  };
+  const nK = T.pins.filter((p) => p.dest === 'kitchen' && !p.lunch).length;
+  callout(5.4, 3.5, 'The coffee run', `${T.pins.filter((p) => p.dest === 'kitchen').length} of ${T.open} screens left open on the way to the kitchen`, compact ? -30 : -60);
+  callout(9.4, 3.0, 'The pod', 'coral marks every walk away from an unlocked screen', compact ? 40 : 90);
+})();
+</script>
+</body>
+</html>

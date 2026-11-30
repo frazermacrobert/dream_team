@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8" />
+<title>Office Hours: low-poly 3D target</title>
+<link rel="stylesheet" href="../../fonts.css" />
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(120% 90% at 70% 35%, #FF9A6B 0%, #C2408F 35%, #3A1F78 70%, #16123A 100%); }
+  canvas { display: block; }
+  .t { position: fixed; left: 4.5vw; top: 5.5vh; color: #F4EDE3; font-family: "Barlow Condensed", sans-serif; pointer-events: none; }
+  .t small { display: block; font-weight: 800; font-size: 18px; letter-spacing: .12em; color: #FFC56B; }
+  .t b { display: block; font-style: italic; font-weight: 900; font-size: 64px; line-height: 1; text-transform: uppercase; }
+  .co { position: fixed; color: #F4EDE3; font-family: "Barlow Condensed", sans-serif; pointer-events: none; white-space: nowrap; }
+  .co b { display: block; font-style: italic; font-weight: 900; font-size: 30px; }
+  .co span { font-family: "DM Sans", sans-serif; font-weight: 700; font-size: 15px; color: #FFC4CC; }
+  svg.lines { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  @media (max-height: 560px) { .t small { font-size: 11px; } .t b { font-size: 28px; } .co b { font-size: 15px; } .co span { font-size: 10px; } }
+</style>
+</head>
+<body>
+<div class="t"><small>FLOOR 4 &nbsp; DAY ONE &nbsp; 17:00</small><b>The shape of the day</b></div>
+<svg class="lines" id="lines"></svg>
+<script src="three.min.js"></script>
+<script src="data.js"></script>
+<script>
+/* Direction 2: the same moment as a low-poly 3D office, lit by a low sun. */
+(function () {
+  const T = window.TARGET;
+  const W = innerWidth, H = innerHeight;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.setSize(W, H);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82;
+  document.body.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  const mapW = T.rows[0].length, mapH = T.rows.length;
+  const ch = (x, y) => (x < 0 || y < 0 || x >= mapW || y >= mapH ? '#' : T.rows[y][x]);
+  const cx = mapW / 2, cz = mapH / 2;
+
+  // camera: an orthographic three-quarter view, like a miniature on a table
+  const aspect = W / H, view = H < 560 ? 7.2 : 6.6;
+  const cam = new THREE.OrthographicCamera(-view * aspect, view * aspect, view, -view, 0.1, 200);
+  cam.position.set(cx + 5.2, 14, cz + 14.6); cam.lookAt(cx - 0.6, 0, cz - 1.2);
+  cam.zoom = H < 560 ? 1.15 : 1.0; cam.updateProjectionMatrix();
+
+  // light: a warm low sun from behind the windows, a cool sky fill
+  scene.add(new THREE.HemisphereLight(0xFFE6D2, 0x2A1F5E, 0.55));
+  const sun = new THREE.DirectionalLight(0xFFB070, 1.9);
+  sun.position.set(cx + 9, 13, cz - 10); sun.target.position.set(cx, 0, cz);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -0.0008;
+  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 10, bottom: -10, near: 1, far: 60 });
+  scene.add(sun, sun.target);
+
+  const mat = (col, o) => new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.85, metalness: 0 }, o || {}));
+  const M = {
+    floor: mat(0xF4EDE3), kitchen: mat(0xEBDCC6), meeting: mat(0xE6DDEA), hub: mat(0xEFE7DC), wall: mat(0xFBF7F1), wallLow: mat(0xE3D7C8),
+    white: mat(0xFFFFFF), cream: mat(0xE9DFD2), wood: mat(0xD9B184), ink: mat(0x2A2458), slab: mat(0x2A2458),
+    coral: mat(0xFF3D63, { emissive: 0xFF1F48, emissiveIntensity: 1.3 }), coralSoft: mat(0xFF8A9B), glass: mat(0xBFD6FF, { transparent: true, opacity: 0.35, roughness: 0.1 }),
+    leaf: mat(0x2FA36B), pot: mat(0xC9733F), screen: mat(0x7C8CFF, { emissive: 0x5B6CFF, emissiveIntensity: 0.8 }), screenOpen: mat(0xFFB04D, { emissive: 0xFF8A3D, emissiveIntensity: 1 }),
+    window: mat(0xFFC890, { emissive: 0xFF9A6B, emissiveIntensity: 1.1 }),
+  };
+  const box = (w, h, d, m, x, y, z, shadow) => {
+    const g = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    g.position.set(x, y, z); g.castShadow = shadow !== false; g.receiveShadow = true; scene.add(g); return g;
+  };
+
+  // the floor slab, slightly thick, like a slice of the tower
+  box(mapW - 1.5, 0.5, mapH - 1.4, M.slab, cx, -0.27, cz + 0.15, false);
+  for (let y = 1; y < mapH - 1; y++) for (let x = 0; x < mapW; x++) {
+    if (ch(x, y) === '#') continue;
+    const kitchen = x >= 1 && x <= 4 && y <= 4, meeting = x >= 13 && x <= 15 && y <= 4, hub = y === 5;
+    box(1.001, 0.04, 1.001, kitchen ? M.kitchen : meeting ? M.meeting : hub ? M.hub : M.floor, x + 0.5, 0, y + 0.5, false);
+  }
+  // walls: tall at the back with windows, low cut-aways at the sides and front
+  box(mapW - 1.5, 2.4, 0.3, M.wall, cx, 1.2, 0.85);
+  for (let x = 6; x < mapW - 1; x++) {
+    if ('KCwH'.includes(ch(x, 1))) continue;
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 1.1), M.window); win.position.set(x + 0.5, 1.45, 1.01); scene.add(win);
+  }
+  box(0.25, 0.5, mapH - 2, M.wallLow, 0.88, 0.25, cz);
+  box(0.25, 0.5, mapH - 2, M.wallLow, mapW - 0.88, 0.25, cz);
+
+  // furniture from the map
+  const seen = new Set();
+  const block = (x, y, c2) => { let x2 = x, y2 = y; while (ch(x2 + 1, y) === c2) x2++; while (ch(x, y2 + 1) === c2) y2++; for (let yy = y; yy <= y2; yy++) for (let xx = x; xx <= x2; xx++) seen.add(xx + ',' + yy); return [x2, y2]; };
+  for (let y = 1; y < mapH - 1; y++) for (let x = 0; x < mapW; x++) {
+    const k = ch(x, y); if (seen.has(x + ',' + y)) continue;
+    if (k === 'D') { const [x2, y2] = block(x, y, 'D'); const w = x2 - x + 1, d = y2 - y + 1; box(w - 0.06, 0.08, d - 0.1, M.white, x + w / 2, 0.75, y + d / 2); for (const [lx, lz] of [[x + 0.1, y + 0.1], [x2 + 0.9, y + 0.1], [x + 0.1, y2 + 0.9], [x2 + 0.9, y2 + 0.9]]) box(0.06, 0.72, 0.06, M.cream, lx, 0.36, lz); box(w - 0.2, 0.25, 0.04, M.coralSoft, x + w / 2, 0.92, y + d / 2); }
+    else if (k === 'K' || k === 'C') { box(1, 0.9, 0.85, M.white, x + 0.5, 0.45, y + 0.48); if (k === 'C') box(0.4, 0.45, 0.35, M.ink, x + 0.5, 1.12, y + 0.4); }
+    else if (k === 'T') { const [x2, y2] = block(x, y, 'T'); box(x2 - x + 0.8, 0.06, y2 - y + 0.8, M.wood, (x + x2 + 1) / 2, 0.7, (y + y2 + 1) / 2); box(0.12, 0.68, 0.12, M.wood, (x + x2 + 1) / 2, 0.34, (y + y2 + 1) / 2); }
+    else if (k === 'M') { const [x2, y2] = block(x, y, 'M'); box(x2 - x + 0.8, 0.06, y2 - y + 0.8, M.white, (x + x2 + 1) / 2, 0.7, (y + y2 + 1) / 2); box(0.15, 0.68, 0.15, M.cream, (x + x2 + 1) / 2, 0.34, (y + y2 + 1) / 2); }
+    else if (k === 'H') { box(0.8, 1.6, 0.4, M.wood, x + 0.5, 0.8, y + 0.65); const cols = [0xFF4F6E, 0x5B6CFF, 0xFFC56B, 0x2A2458, 0x19B37D]; for (let i = 0; i < 5; i++) box(0.12, 0.38, 0.3, mat(cols[i]), x + 0.2 + i * 0.15, 1.05, y + 0.62); }
+    else if (k === 'O') { const [x2] = block(x, y, 'O'); const w = x2 - x + 1; box(w - 0.1, 0.4, 0.6, M.coralSoft, x + w / 2, 0.2, y + 0.55); box(w - 0.1, 0.7, 0.2, M.coral, x + w / 2, 0.35, y + 0.3); }
+    else if (k === 'p') box(0.7, 0.8, 0.55, M.white, x + 0.5, 0.4, y + 0.55);
+    else if (k === 'w') { box(0.4, 0.9, 0.4, M.white, x + 0.5, 0.45, y + 0.55); box(0.32, 0.4, 0.32, mat(0x9EC8FF, { transparent: true, opacity: 0.8 }), x + 0.5, 1.1, y + 0.55); }
+    else if (k === 's' || k === 'c' || k === 'm') { const m = k === 's' ? M.ink : k === 'c' ? M.coralSoft : M.white; box(0.45, 0.08, 0.45, m, x + 0.5, 0.45, y + 0.5); box(0.45, 0.45, 0.08, m, x + 0.5, 0.7, y + (k === 's' && y < 3 ? 0.27 : 0.73)); box(0.06, 0.42, 0.06, M.cream, x + 0.5, 0.21, y + 0.5); }
+    else if (k === 'P') { const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.45, 12), M.pot); pot.position.set(x + 0.5, 0.23, y + 0.55); pot.castShadow = true; scene.add(pot); const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), M.leaf); lf.position.set(x + 0.5, 0.85, y + 0.55); lf.castShadow = true; scene.add(lf); }
+    else if (k === 'g') { const gl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.4, 1), M.glass); gl.position.set(x + 0.5, 0.7, y + 0.5); scene.add(gl); }
+  }
+  // laptops, with the state of each screen
+  for (const d of T.desks) {
+    const up = d.side > 0, z = d.y + (up ? 0.62 : 0.38);
+    box(0.5, 0.03, 0.34, M.cream, d.x + 0.5, 0.81, z);
+    const lid = box(0.5, 0.34, 0.03, d.owner === 4 ? M.screenOpen : M.screen, d.x + 0.5, 0.98, z + (up ? 0.17 : -0.17));
+  }
+  // people: simple sculpted figures, three at their desks packing up
+  const tones = [0x5B6CFF, 0xFF4F6E, 0x2A2458, 0xFFB25B, 0x19B37D, 0x8A63FF];
+  T.people.forEach((p, i) => {
+    if (i % 2) return;
+    const d = T.desks[p.desk];
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.62, 14), mat(tones[i]));
+    body.position.set(d.sx + 0.5, 0.72, d.sy + 0.5); body.castShadow = true; scene.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), mat(new THREE.Color(p.look.skin).getHex()));
+    head.position.set(d.sx + 0.5, 1.2, d.sy + 0.5); head.castShadow = true; scene.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(new THREE.Color(p.look.hair).getHex()));
+    hair.position.copy(head.position); hair.position.y += 0.02; scene.add(hair);
+  });
+
+  // the shape of the day: trails as glowing tubes laid on the floor
+  const blueT = mat(0x5B4BFF, { transparent: true, opacity: 0.8, emissive: 0x3A2FD0, emissiveIntensity: 0.6 });
+  T.trails.forEach((pts) => {
+    let run = [], open = null;
+    const flush = () => {
+      if (run.length >= 3) {
+        const curve = new THREE.CatmullRomCurve3(run.map((q) => new THREE.Vector3(q[0], 0.06, q[1] + 0.1)));
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, run.length * 2, open ? 0.06 : 0.035, 6, false), open ? M.coral : blueT);
+        scene.add(tube);
+      }
+      run = [];
+    };
+    for (const q of pts) {
+      if (q === null) { flush(); open = null; continue; }
+      const o = q[2] === 1;
+      if (open !== null && o !== open) { const lastP = run[run.length - 1]; flush(); if (lastP) run.push(lastP); }
+      open = o; run.push(q);
+    }
+    flush();
+  });
+  // pins: glowing markers where screens were left open
+  const glowTex = (() => { const cvs = document.createElement('canvas'); cvs.width = cvs.height = 128; const g = cvs.getContext('2d'); const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,90,120,1)'); r.addColorStop(1, 'rgba(255,90,120,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(cvs); })();
+  const byDesk = {}; for (const pn of T.pins) { const k = pn.x + ',' + pn.y; byDesk[k] = byDesk[k] || { x: pn.x, y: pn.y, n: 0 }; byDesk[k].n++; }
+  for (const k in byDesk) {
+    const pn = byDesk[k];
+    const pin = new THREE.Mesh(new THREE.SphereGeometry(0.09 + pn.n * 0.03, 16, 12), M.coral); pin.position.set(pn.x, 1.35, pn.y); scene.add(pin);
+    const stick = box(0.025, 0.5, 0.025, M.coral, pn.x, 1.08, pn.y, false);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    sp.position.set(pn.x, 1.35, pn.y); sp.scale.set(1.3, 1.3, 1); scene.add(sp);
+  }
+
+  renderer.render(scene, cam);
+
+  // callouts: labels in the dark, with leader lines to the place
+  const toScreen = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(cam); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; };
+  const svg = document.getElementById('lines');
+  const callout = (x, y, z, label, sub, dx, ty) => {
+    const p = toScreen(x, y, z), lx = p.x + dx, ly = ty;
+    svg.insertAdjacentHTML('beforeend', `<line x1="${p.x}" y1="${p.y}" x2="${lx}" y2="${ly + 10}" stroke="#F4EDE3" stroke-width="1.5"/><circle cx="${p.x}" cy="${p.y}" r="4" fill="#F4EDE3"/>`);
+    const d = document.createElement('div'); d.className = 'co'; d.innerHTML = `<b>${label}</b><span>${sub}</span>`;
+    d.style.left = (dx < 0 ? lx - 10 : lx + 10) + 'px'; d.style.top = ly - 26 + 'px'; if (dx < 0) d.style.transform = 'translateX(-100%)';
+    document.body.appendChild(d);
+  };
+  const small = H < 560;
+  callout(5.4, 0.1, 3.5, 'The coffee run', `${T.pins.filter((p) => p.dest === 'kitchen').length} of ${T.open} screens left open on the way to the kitchen`, small ? -30 : -140, small ? H * 0.9 : H * 0.86);
+  callout(9.2, 1.4, 3.0, 'The pod', 'coral marks every walk away from an unlocked screen', small ? 60 : 220, small ? H * 0.16 : H * 0.17);
+  window.__done = true;
+})();
+</script>
+</body>
+</html>
