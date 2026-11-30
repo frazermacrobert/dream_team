@@ -580,6 +580,9 @@
     c.fillStyle = `rgba(255,225,77,${0.45 * (1 - k)})`; circle(c, x, y, r * (0.7 + k * 0.8)); c.fill();
   }
   function placed(W, p, wt) {
+    // the flat fallback draws red herrings as their sensible-looking cousins
+    const alias = { scary: 'poster', fine: 'screen', shame: 'wall', training: 'huddle' }[p.k];
+    if (alias) p = Object.assign({}, p, { k: alias });
     const sl = W.L.slots.find((q) => q.id === p.slot); if (!sl) return null;
     const s = v.s, col = OH.R.FAMCOL[OH.INTERVENTIONS[p.k].fam];
     const born = p.born != null ? easeOutBack(clamp((W.rt - p.born) / 0.4, 0, 1)) : 1;

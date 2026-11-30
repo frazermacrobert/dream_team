@@ -56,6 +56,10 @@ const choosers = {
     return out;
   },
   family: (fam, rr) => (L, plan, budget) => { const o = options(L, BASE.interventions.filter((k) => I[k].fam === fam || k === 'nudges')); const out = []; for (let i = 0; i < 6; i++) out.push(o[Math.floor(rr() * o.length)]); return out; },
+  // the ideas that sound tough and get approved in real organisations
+  rookie: (L, plan, budget, r) => (r === 0 ? [{ k: 'fine', slot: 's-desk' }, { k: 'scary', slot: 'w-door' }, { k: 'scary', slot: 'w-pod' }] : r === 1 ? [{ k: 'shame', slot: 'soc-coffee' }] : [{ k: 'training', slot: 'meet' }]),
+  // a half-good plan with one red herring in each round
+  mixed: (L, plan, budget, r) => (r === 0 ? [{ k: 'poster', slot: 'w-door' }, { k: 'fine', slot: 's-desk' }] : r === 1 ? [{ k: 'champion', slot: 'soc-coffee' }, { k: 'shame', slot: 'soc-corr' }] : [{ k: 'training', slot: 'meet' }]),
   autolock: (L, plan, budget, r) => (r === 0 ? [{ k: 'autolock', slot: 'pod-A' }] : r === 1 ? [{ k: 'autolock', slot: 'pod-B' }] : []),
 };
 
@@ -88,8 +92,12 @@ function main(seeds) {
     add('sensible', playDay(L, choosers.sensible, true));
     add('sensible-notap', playDay(L, choosers.sensible, false));
     add('autolock', playDay(L, choosers.autolock, true));
+    add('rookie', playDay(L, choosers.rookie, true));
+    add('rookie-notap', playDay(L, choosers.rookie, false));
+    add('mixed', playDay(L, choosers.mixed, true));
     if (i < 20) {
       add('best', best(L, () => choosers.random(r), 400, true));
+      add('best-notap', best(L, () => choosers.random(r), 400, false));
       for (const f of ['rider', 'elephant', 'path']) add('best-' + f, best(L, () => choosers.family(f, r), 200, true));
     }
   }

@@ -75,6 +75,7 @@ fs.mkdirSync(OUT, { recursive: true });
     return true;
   };
   await placeAt('w-door', 'poster');
+  if (process.env.HERRING) { await placeAt('s-desk', 'fine'); await placeAt('w-pod', 'scary'); }
   const p2 = await page.evaluate(() => { const sl = OH.UI.level().slots.find((q) => q.id === 'w-pod'); return OH.R.screenOf(sl.x, sl.y, sl.h); });
   await page.mouse.click(p2.x, p2.y); await page.waitForTimeout(400);
   const b0 = await page.$('#ring .ro'); if (b0) { const bb = await b0.boundingBox(); await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.tap ? null : null; await page.click('#ring .ro[data-i="0"]'); }
@@ -94,7 +95,7 @@ fs.mkdirSync(OUT, { recursive: true });
       if (t === 12) { await shot('09-live-r' + r); await checkCover('live'); }
       await page.waitForTimeout(250);
     }
-    if (r < 2) { await page.waitForFunction(() => OH.UI.phase() === 'build', null, { timeout: 30000 }); await page.waitForTimeout(500); await shot('10-between-r' + r); if (r === 0) await placeAt('soc-coffee', 'champion'); }
+    if (r < 2) { await page.waitForFunction(() => OH.UI.phase() === 'build', null, { timeout: 30000 }); await page.waitForTimeout(500); await shot('10-between-r' + r); if (r === 0) { await placeAt('soc-coffee', 'champion'); if (process.env.HERRING) await placeAt('soc-corr', 'shame'); } if (r === 1 && process.env.HERRING) await placeAt('meet', 'training'); }
   }
   await page.waitForFunction(() => ['score', 'reveal'].includes(OH.UI.phase()), null, { timeout: 60000 });
   if (await page.evaluate(() => OH.UI.phase() === 'reveal')) {

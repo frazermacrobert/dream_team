@@ -745,3 +745,18 @@ body[data-dock="right"] #dock .dk-act, body[data-dock="right"] #dock .trk { flex
   .cmp-l { gap: 6px; }
   .cmp-l span { font-size: 13px; } .cmp-l b { font-size: 28px; } .cmp-l i { font-size: 12px; }
 }
+.nc-t { font-size: 13px; font-weight: 700; color: #E6E0FF; margin-left: 8px; }
+@media (max-height: 560px) { .nc-t { display: none; } }
+
+/* red herrings on the score card */
+.backfired { margin: 10px 0 4px; padding: 12px 14px; border-radius: 14px; background: #FFF0F2; border: 2px solid #FFC2CC; text-align: left; }
+.backfired .kick { color: #C8243A; }
+.bf-row { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; font-size: 14px; line-height: 1.4; color: #120E2A; }
+.bf-i { flex: 0 0 28px; height: 28px; border-radius: 50%; background: #E8434F; display: grid; place-items: center; }
+.bf-i svg { width: 18px; height: 18px; }
+.bf-n { font-family: var(--display); font-style: italic; font-weight: 900; text-transform: uppercase; font-size: 16px; color: #C8243A; }
+.bf-foot { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: #120E2A; }
+.bf-ok { display: flex; gap: 8px; align-items: center; margin: 10px 0 4px; padding: 10px 14px; border-radius: 14px; background: #E3FAF1; font-size: 14px; font-weight: 700; color: #0B5E43; }
+.bf-ok svg { width: 22px; height: 22px; background: #10B27C; border-radius: 50%; padding: 3px; flex: 0 0 22px; }
+.insight.bad .in-f { background: #E8434F; }
+@media (max-height: 560px) { .backfired { padding: 8px 10px; } .bf-row { font-size: 12px; } .bf-foot { font-size: 11.5px; } }

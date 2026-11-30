@@ -157,7 +157,7 @@
   function newCtx(L, plan) {
     return {
       plan, habit: new Set(), influenced: new Set(), habitLocks: {}, wallLocks: 0,
-      outcomes: {}, incidents: [], coins: [0, 0, 0], open: [0, 0, 0], saves: [0, 0, 0], nudgesUsed: 0,
+      outcomes: {}, incidents: [], coins: [0, 0, 0], open: [0, 0, 0], saves: [0, 0, 0], nudgesUsed: 0, harm: {}, harmByRound: {}, blockedHabit: new Set(),
       head: new Set(L.carried || []),
       nudge: { n: CFG.NUDGE_MAX, max: CFG.NUDGE_MAX, next: 0, packs: 0 },
     };
@@ -168,10 +168,12 @@
   function view(L, ctx, r) {
     const placed = ctx.plan.filter((p) => p.round <= r && p.k !== 'nudges').map((p) => Object.assign({ slotObj: Sim.slotById(L, p.slot) }, p));
     const posters = placed.filter((p) => p.k === 'poster').map((p) => ({ p, x: p.slotObj.x, y: p.slotObj.y }));
-    for (const a of posters) a.n = posters.filter((b) => dist(a.x, a.y, b.x, b.y) <= FX.clutterR).length;
+    // a scary poster crowds the wall like any other
+    const scary = placed.filter((p) => p.k === 'scary').map((p) => ({ p, x: p.slotObj.x, y: p.slotObj.y }));
+    for (const a of posters.concat(scary)) a.n = posters.concat(scary).filter((b) => dist(a.x, a.y, b.x, b.y) <= FX.clutterR).length;
     const msgs = placed.filter((p) => p.k === 'poster' || p.k === 'note' || (p.k === 'screen' && p.round === r)).length;
     const champ = placed.find((p) => p.k === 'champion');
-    return { placed, posters, fatigue: 1 / (1 + FX.fatigue * Math.max(0, msgs - 1)), champ: champ ? { x: champ.slotObj.x, y: champ.slotObj.y, ref: champ } : null };
+    return { placed, posters, scary, fine: placed.find((p) => p.k === 'fine'), shame: placed.find((p) => p.k === 'shame'), fatigue: 1 / (1 + FX.fatigue * Math.max(0, msgs - 1)), champ: champ ? { x: champ.slotObj.x, y: champ.slotObj.y, ref: champ } : null };
   }
   Sim.view = view;
   function clutter(a) { return 1 / (1 + FX.clutter * (a.n - 1)); }
@@ -196,15 +198,25 @@
         const f = clamp((st + FX.huddleFade - tr.t) / FX.huddleFade, 0, 1);
         if (f > 0) parts.push({ k: 'huddle', ref: pl, v: FX.huddle * f });
       }
-      if (pl.k === 'wall' && ctx.wallLocks) parts.push({ k: 'wall', ref: pl, v: Math.min(FX.wallMax, FX.wallStep * ctx.wallLocks) });
+      if (pl.k === 'wall' && ctx.wallLocks) parts.push({ k: 'wall', ref: pl, v: Math.min(FX.wallMax, FX.wallStep * ctx.wallLocks) * (V.shame ? FX.shameDrain : 1) });
     }
-    if (V.champ && ctx.influenced.has(e.id)) parts.push({ k: 'champion', ref: V.champ.ref, v: FX.champion });
+    if (V.champ && ctx.influenced.has(e.id)) parts.push({ k: 'champion', ref: V.champ.ref, v: FX.champion * (V.shame ? FX.shameDrain : 1) });
     // each personality responds differently to each family
     for (const q of parts) { const D = OH.INTERVENTIONS[q.k]; if (D) q.v *= e.A.sus[D.fam] || 1; }
+    // red herrings: plausible, popular, and quietly harmful for some people
+    for (const a of V.scary) if (dist(a.x, a.y, chair.x, chair.y) <= FX.posterDeskR) parts.push({ k: 'scary', ref: a.p, v: (FX.scaryRider * (e.A.sus.rider || 1) - FX.scaryFear * (e.A.fear || 0)) * clutter(a) });
+    if (V.fine) parts.push({ k: 'fine', ref: V.fine, v: V.fine.round === r ? FX.fineFirst * (e.A.sus.path || 1) : FX.fineAfter * (e.A.sus.elephant || 1) });
+    if (V.shame) parts.push({ k: 'shame', ref: V.shame, v: FX.shameBase - FX.shameElephant * (e.A.sus.elephant || 1) });
+    const tr0 = V.placed.find((q) => q.k === 'training');
+    if (tr0) parts.push({ k: 'training', ref: tr0, v: FX.training * (e.A.sus.rider || 1) - (e.ak === 'stretched' ? FX.trainingLoad : 0) });
+    const neg = parts.filter((q) => q.v < 0);
+    const negSum = neg.reduce((a, b) => a + b.v, 0);
+    const pUp = clamp(p + parts.reduce((a, b) => a + Math.max(0, b.v), 0), 0.02, 0.97);
     p = clamp(p + parts.reduce((a, b) => a + b.v, 0), 0.02, 0.97);
     let o;
+    const good = parts.filter((q) => q.v > 0);
     if (tr.u < p) {
-      const cause = habit ? { k: 'habit' } : tr.u < baseP || !parts.length ? { k: 'self' } : parts.sort((a, b) => b.v - a.v)[0];
+      const cause = habit ? { k: 'habit' } : tr.u < baseP || !good.length ? { k: 'self' } : good.sort((a, b) => b.v - a.v)[0];
       o = { kind: 'desk', cause: cause.k, ref: cause.ref, p };
     } else {
       let turn = null;
@@ -218,10 +230,19 @@
       else if (auto) o = { kind: 'auto', cause: 'autolock', ref: auto, p };
       else o = { kind: 'open', p };
     }
+    // a red herring did this: they would have locked up without it
+    const fineStoleHabit = V.fine && ctx.blockedHabit.has(e.id) && tr.u < Math.max(pUp, CFG.HABIT_P);
+    if (o.kind === 'open' && !habit && ((negSum < 0 && tr.u < pUp) || fineStoleHabit)) {
+      const worst = neg.sort((a, b) => a.v - b.v)[0];
+      o.harm = fineStoleHabit && !(negSum < 0 && tr.u < pUp) ? 'fine' : worst.k;
+      o.harmRef = o.harm === 'fine' ? V.fine : worst.ref;
+      ctx.harm[o.harm] = (ctx.harm[o.harm] || 0) + 1;
+      ctx.harmByRound[r] = (ctx.harmByRound[r] || 0) + 1;
+    }
     o.coins = 0;
     if (o.kind === 'desk' || o.kind === 'route') {
       if (o.cause !== 'self' && o.cause !== 'habit') { o.coins += CFG.COIN_SAVE; ctx.saves[r]++; }
-      if (credit(L, ctx, e)) { o.habitNow = true; o.coins += CFG.COIN_HABIT; }
+      if (credit(L, ctx, e, r)) { o.habitNow = true; o.coins += CFG.COIN_HABIT; }
     }
     if (o.kind === 'auto') { o.coins += CFG.COIN_AUTO; ctx.saves[r]++; }
     ctx.coins[r] += o.coins;
@@ -231,21 +252,25 @@
   }
   Sim.decide = decide;
 
-  function credit(L, ctx, e) {
+  function credit(L, ctx, e, r) {
     ctx.wallLocks++;
     ctx.habitLocks[e.id] = (ctx.habitLocks[e.id] || (ctx.head.has(e.id) ? 1 : 0)) + 1;
+    // nobody builds a habit while they are just dodging a fine
+    if (ctx.plan.some((p) => p.k === 'fine' && p.round <= r)) {
+      if (!ctx.habit.has(e.id) && ctx.habitLocks[e.id] >= CFG.HABIT_LOCKS) ctx.blockedHabit.add(e.id);
+      return false;
+    }
     if (!ctx.habit.has(e.id) && ctx.habitLocks[e.id] >= CFG.HABIT_LOCKS) { ctx.habit.add(e.id); return true; }
     return false;
   }
   function arriveInfluence(ctx, e, o) { if (o && o.influence) ctx.influenced.add(e.id); }
 
-  // live nudges: a few charges that refill over time
+  // live nudges: one word in someone's ear per round, topped up at the start of each round
   function nudgeTick(ctx, t, r) {
     const N = ctx.nudge;
     const packs = ctx.plan.filter((p) => p.k === 'nudges' && p.round <= r).length;
     while (N.packs < packs) { N.packs++; N.max++; N.n++; }
-    if (N.n >= N.max) { N.next = t + CFG.NUDGE_EVERY; return; }
-    while (N.n < N.max && t >= N.next) { N.n++; N.next += CFG.NUDGE_EVERY; }
+    if (N.round !== r) { N.round = r; N.n = N.max; }
   }
   Sim.nudgeTick = nudgeTick;
   function nudge(L, ctx, tr) {
@@ -256,7 +281,7 @@
     ctx.nudgesUsed++;
     o.coins = CFG.COIN_NUDGE;
     // with a champion on the floor, a nudge counts towards the habit
-    if (ctx.plan.some((p) => p.k === 'champion' && p.round <= tr.round)) { o.champ = true; if (credit(L, ctx, L.people[tr.person])) { o.habitNow = true; o.coins += CFG.COIN_HABIT; } }
+    if (ctx.plan.some((p) => p.k === 'champion' && p.round <= tr.round)) { o.champ = true; if (credit(L, ctx, L.people[tr.person], tr.round)) { o.habitNow = true; o.coins += CFG.COIN_HABIT; } }
     ctx.coins[tr.round] += o.coins;
     ctx.saves[tr.round]++;
     return true;
@@ -281,13 +306,18 @@
   Sim.affects = function (L, k, slotId) {
     const sl = Sim.slotById(L, slotId) || {};
     const all = L.people.map((p) => p.id);
-    if (k === 'screen' || k === 'wall' || k === 'huddle' || k === 'nudges') return { people: all };
+    if (k === 'screen' || k === 'wall' || k === 'huddle' || k === 'nudges' || k === 'fine' || k === 'shame' || k === 'training') return { people: all };
     if (k === 'note') return { people: [L.map.desks[sl.desk].owner] };
     if (k === 'autolock') return { people: L.people.filter((p) => p.pod === sl.pod).map((p) => p.id) };
     if (k === 'champion') {
       const ids = new Set();
       for (const t of L.itin) if (dist(t.spot.x + 0.5, t.spot.y + 0.5, sl.x, sl.y) <= FX.championR) ids.add(t.person);
       return { people: [...ids], radius: FX.championR, x: sl.x, y: sl.y };
+    }
+    if (k === 'scary') {
+      const ids = new Set();
+      for (const p of L.people) if (dist(sl.x, sl.y, p.desk.sx + 0.5, p.desk.sy + 0.5) <= FX.posterDeskR) ids.add(p.id);
+      return { people: [...ids], radius: FX.posterDeskR, x: sl.x, y: sl.y };
     }
     if (k === 'poster') {
       const ids = new Set();
@@ -430,6 +460,14 @@
           notify('open', { e, tr });
           if (G.hints > 0) { G.hints--; e.hint = true; }
         }
+        // a red herring tipped them over: they say why, and the thing that did it glows red
+        if (o.harm && G.mode === 'live') {
+          say(e, any(OH.LINES.harm[o.harm], tr.id));
+          mood(e, 'rush', 1.5);
+          floatText(OH.INTERVENTIONS[o.harm].name + ' backfired', e.x, e.y - 1.2, '#FF6F8A', 'm');
+          if (o.harmRef) G.glowBad = Object.assign(G.glowBad || {}, { [o.harmRef.slot]: G.rt });
+          notify('harm', { e, k: o.harm });
+        }
       }
       if (o.kind === 'auto') e.autoAt = G.t + 2;
       if (o.kind === 'route') e.turnAt = o.at;
@@ -571,7 +609,7 @@
     if (!G) return 0;
     if (G.mode === 'live' && G.live.length) return CFG.WARP_LIVE;
     if (G.t < G.slowUntil) return G.slowKind === 'incident' ? CFG.WARP_INCIDENT : CFG.WARP_SAVE;
-    return CFG.WARP_FAST;
+    return G.mode === 'observe' ? CFG.WARP_DAY1 : CFG.WARP_FAST;
   };
 
   Sim.update = function (dtReal) {

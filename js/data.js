@@ -5,7 +5,8 @@
   // ---------- Tuning ----------
   OH.CFG = {
     WALK: 0.5,            // tiles per game minute
-    WARP_FAST: 26,        // game minutes per real second when nothing needs watching
+    WARP_FAST: 17,        // day two: game minutes per real second when nothing needs watching
+    WARP_DAY1: 24,        // day one is a time-lapse you watch, so it moves a little quicker
     WARP_INCIDENT: 5,     // day one: someone walks off with their screen open
     WARP_LIVE: 2.4,       // a live nudge window is open
     WARP_SAVE: 4,         // an intervention is visibly working
@@ -17,14 +18,15 @@
       { k: 'pm', name: 'Afternoon', to: 1020, twist: 'A 4pm deadline. Everyone is rushing.' },
     ],
     // tools arrive one set per round; stars from earlier plays unlock them from the start
-    UNLOCK: [['poster', 'note', 'nudges'], ['champion', 'screen'], ['huddle', 'wall', 'autolock']],
-    NUDGE_MAX: 2, NUDGE_EVERY: 120,   // live nudge charges, and game minutes to refill one
+    // every kind of spot has a tempting idea that backfires (a red herring) next to the ones that work
+    UNLOCK: [['poster', 'scary', 'note', 'fine'], ['champion', 'shame', 'screen'], ['huddle', 'training', 'wall', 'autolock']],
+    NUDGE_MAX: 1,         // one word in someone's ear per round: the plan has to do the work
     COIN_SAVE: 4, COIN_NUDGE: 3, COIN_HABIT: 5, COIN_AUTO: 2,
     HABIT_LOCKS: 2,       // unprompted locks in a day that make it a habit
     HABIT_P: 0.94,
     PTS_PREVENTED: 100,
     PTS_HABIT: 150,
-    STARS: [0.58, 0.75, 0.9], // share of the best possible score
+    STARS: [0.5, 0.66, 0.8], // share of the best possible score
     INTEREST_PER: 10, INTEREST_GIVE: 2, INTEREST_MAX: 10,
     REWARD: [0, 30, 45, 60], // by stars
     CLOSING_Q: 'What does day one look like in your organisation?',
@@ -54,12 +56,32 @@
                 d: 'Five minutes together at the start of the round. Everyone starts sharp, then it fades.' },
     nudges:   { fam: 'rider', name: 'Nudge pack', icon: 'nudge', cost: 15, slot: null,
                 d: 'One more live nudge charge for the rest of the day.' },
+    // Red herrings. They look and sound as reasonable as everything else, because in real
+    // organisations they are popular. Their descriptions never say they backfire; the day shows it.
+    scary:    { fam: 'rider', name: 'Hacker warning', icon: 'alert', cost: 10, slot: 'wall', herring: true,
+                d: 'A hooded hacker and a stark warning about what an open screen can cost. Hard to ignore.',
+                lesson: 'Fear without an easy fix makes anxious people switch off.',
+                why: 'Scare tactics work only when the fix feels easy. Without one, the most anxious people look away.' },
+    fine:     { fam: 'path', name: 'Open-screen fine', icon: 'fine', cost: 12, slot: 'screen', herring: true,
+                d: '£5 into the charity pot every time a screen is left open. Announced on the office screen.',
+                lesson: 'A fine turns a shared norm into a price. People pay it and stop feeling bad.',
+                why: 'Once there is a price, leaving a screen open feels paid for, not wrong. And nobody builds a habit while they are just avoiding a fine.' },
+    shame:    { fam: 'elephant', name: 'Wall of shame', icon: 'shame', cost: 20, slot: 'social', herring: true,
+                d: 'Names everyone who left a screen open this week. Nobody wants to be on it.',
+                lesson: 'Shame makes people hide mistakes, not fix them.',
+                why: 'Public shaming feels tough, but the people who care most about fitting in pull away, and the good will that champions and recognition run on drains.' },
+    training: { fam: 'rider', name: 'Compulsory e-learning', icon: 'learn', cost: 30, slot: 'meeting', herring: true,
+                d: 'Thirty minutes of security training for everyone, booked into the meeting room.',
+                lesson: 'They already knew. Knowing is not doing, and it cost the most.',
+                why: 'Everyone on this floor already knows to lock their screen. Training fixes a knowledge gap that was not there, and the busiest people resent the time.' },
   };
 
   // Effect sizes, kept here so the balance harness can see them
   OH.FX = {
-    posterDesk: 0.18, posterDeskR: 2.3, posterRoute: 0.26, posterRouteR: 1.3, clutterR: 5, clutter: 0.8, screen: 0.3, note: 0.6, champion: 0.25, championR: 2.8, wallStep: 0.025, wallMax: 0.12, huddle: 0.22, huddleFade: 240, fatigue: 0.3,
+    posterDesk: 0.18, posterDeskR: 2.3, posterRoute: 0.3, posterRouteR: 1.3, clutterR: 5, clutter: 0.8, screen: 0.3, note: 0.6, champion: 0.3, championR: 2.8, wallStep: 0.025, wallMax: 0.12, huddle: 0.26, huddleFade: 240, fatigue: 0.3,
     lunch: -0.12, rush: -0.12, fresh: 0.1, deadline: -0.14,
+    // red herrings
+    scaryRider: 0.13, scaryFear: 0.3, fineFirst: 0.12, fineAfter: -0.1, shameBase: 0.16, shameElephant: 0.2, shameDrain: 0.5, training: 0.05, trainingLoad: 0.1,
   };
 
   OH.STATES = ['Unaware', 'Aware', 'Understands', 'Tries', 'Habit'];
@@ -96,17 +118,17 @@
   // p: how likely they are to lock up on their own, before anything changes
   OH.ARCH = {
     // sus: how strongly they respond to each family. lesson: what the game teaches about them.
-    steady:    { label: 'Steady', p: 0.5, social: 0.5, coffee: 1, sus: { rider: 1.3, elephant: 0.9, path: 1.0 }, best: 'rider',
+    steady:    { label: 'Steady', fear: 0, p: 0.5, social: 0.5, coffee: 1, sus: { rider: 1.3, elephant: 0.9, path: 1.0 }, best: 'rider',
                  lesson: 'does what is asked once it is clear. Clear, timely information works.', note: 'Reliable. Once something sticks, it stays stuck.' },
-    newbie:    { label: 'New starter', p: 0.42, social: 0.6, coffee: 1, sus: { rider: 1.0, elephant: 1.5, path: 1.0 }, best: 'elephant',
+    newbie:    { label: 'New starter', fear: 1, p: 0.42, social: 0.6, coffee: 1, sus: { rider: 1.0, elephant: 1.5, path: 1.0 }, best: 'elephant',
                  lesson: 'copies what everyone else does. Show that it is normal here.', note: 'Keen to fit in. Watches what everyone else does.' },
-    curious:   { label: 'Curious', p: 0.38, social: 0.6, coffee: 2, sus: { rider: 1.4, elephant: 1.0, path: 0.8 }, best: 'rider',
+    curious:   { label: 'Curious', fear: 0, p: 0.38, social: 0.6, coffee: 2, sus: { rider: 1.4, elephant: 1.0, path: 0.8 }, best: 'rider',
                  lesson: 'reads every message. The right one at the right time lands.', note: 'Reads everything, forgets half of it by lunch.' },
-    connector: { label: 'Connector', p: 0.3, social: 0.95, coffee: 2, sus: { rider: 0.6, elephant: 1.6, path: 0.9 }, best: 'elephant',
+    connector: { label: 'Connector', fear: 0.3, p: 0.3, social: 0.95, coffee: 2, sus: { rider: 0.6, elephant: 1.6, path: 0.9 }, best: 'elephant',
                  lesson: 'follows people, not posters. A colleague they like wins them round.', note: 'Knows everyone. Always in the kitchen.' },
-    focused:   { label: 'Heads-down', p: 0.32, social: 0.3, coffee: 1, printer: true, sus: { rider: 0.6, elephant: 0.7, path: 1.6 }, best: 'path',
+    focused:   { label: 'Heads-down', fear: 0.6, p: 0.32, social: 0.3, coffee: 1, printer: true, sus: { rider: 0.6, elephant: 0.7, path: 1.6 }, best: 'path',
                  lesson: 'never looks up from work. Make the right thing easy, right where they are.', note: 'Guards their focus. Jumps up and goes.' },
-    stretched: { label: 'Stretched', p: 0.2, social: 0.35, coffee: 1, meeting: true, sus: { rider: 0.6, elephant: 0.9, path: 1.6 }, best: 'path',
+    stretched: { label: 'Stretched', fear: 1, p: 0.2, social: 0.35, coffee: 1, meeting: true, sus: { rider: 0.6, elephant: 0.9, path: 1.6 }, best: 'path',
                  lesson: 'is too stretched to remember. Make it automatic or impossible to miss.', note: 'Overloaded and always late for the next thing.' },
   };
 
@@ -128,6 +150,13 @@
     nudged: ['Oops! Going back.', 'Good shout.', 'Ah, yes.', 'On it.'],
     open: ['Back in two.', "It'll be fine.", 'Quick one.', 'Coffee!'],
     champ: ['Got a sec?', 'Quick tip.', 'Win + L. Easy.', 'Seen this?'],
+    // what people say when a red herring makes things worse
+    harm: {
+      scary: ['Too grim to think about.', 'Not my problem.', "Can't deal with that today."],
+      fine: ["I'll pay the fiver.", "It's for charity anyway.", 'Worth a fiver.'],
+      shame: ['Name me, then.', 'Whatever. Wall it.', 'Not playing that game.'],
+      training: ['Did the module. Still forgot.', 'Knew that already.', 'Lost half an hour to that.'],
+    },
   };
 
   // ---------- Levels ----------
@@ -141,7 +170,8 @@
       dayStart: 525, dayEnd: 1020,
       depts: ['Product', 'Design'],
       people: ['steady', 'connector', 'curious', 'newbie', 'focused', 'stretched'],
-      interventions: ['poster', 'screen', 'note', 'autolock', 'champion', 'wall', 'huddle', 'nudges'],
+      // ring order mixes the red herrings in, so position never gives them away
+      interventions: ['poster', 'scary', 'fine', 'screen', 'note', 'autolock', 'shame', 'champion', 'wall', 'huddle', 'training'],
       dests: {
         kitchen: { x: 4.5, y: 3.5, label: 'Kitchen' },
         lift: { x: 0.6, y: 5.5, label: 'Lifts' },

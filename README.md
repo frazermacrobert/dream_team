@@ -21,9 +21,11 @@ Level 1 is Floor 4, Product and Design: a small office slice (kitchen nook, one 
    - Lunch: pizza arrives in the kitchen and nearly everyone gets up at once.
    - Afternoon: a 4pm deadline, so everyone rushes.
 
-   Before each round you **build**: tap a **+** spot (or a desk) and a ring of options appears. Highlighting an option lights up who it would reach. Tap again to place it. Personality icons on each desk show who you're dealing with. New tools arrive one set per round (posters, desk notes and nudge packs first; then the champion and screen messages; then the huddle, recognition wall and auto-lock). Stars from earlier plays unlock them from the start.
+   Before each round you **build**: tap a **+** spot (or a desk) and a ring of options appears. Highlighting an option lights up who it would reach. Tap again to place it. Personality icons on each desk show who you're dealing with. New tools arrive one set per round. Stars from earlier plays unlock them from the start.
 
-   During the round, every save pays coins, and you can **nudge** anyone who walks off with an orange screen. You have two charges, and they refill.
+   **Red herrings.** Every kind of spot also offers an idea that sounds sensible, is popular in real organisations, and backfires: a hacker warning poster (fear without an easy fix), an open-screen fine (a fine turns a norm into a price, and blocks habits), a wall of shame (people pull away) and compulsory e-learning (they already knew; it costs the most). They look as convincing as everything else in the ring. When one backfires, the person says why, the item flashes red, and the results count what it cost.
+
+   During the round, every save pays coins. You get **one nudge a round**: tap someone who walks off with an orange screen. The plan has to do the work.
 4. **Results.** Stars for fewer open screens than day one and for habits formed, round by round. If you pass, unspent coins earn a bonus. People who made it a habit appear on the habit board on the office wall, and they stay there on your next play, with a head start.
 5. **The board pitch.** A lane shooter. Answer objections before they reach you, and break evidence crates for upgrades. The result becomes budget for the next level.
 
@@ -34,6 +36,8 @@ Floors 14, 9 and G appear in the tower as coming soon. Level 2 (reception and ta
 **Sound** is on by default and starts with your first click. The speaker button (or `M`) mutes it.
 
 **Presenter mode** (tick it on the start screen): `N` moves to the next step (starts the day, skips to the end of a round, starts the next round), `Space` pauses, number keys pick ring options and buttons, `F` changes speed.
+
+**Zoom**: pinch, scroll or use a trackpad to look closer, drag to look around, double-tap or double-click to reset.
 
 ## Project layout
 

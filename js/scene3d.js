@@ -610,7 +610,63 @@
         for (const [dx, dz] of [[-0.25, 0.1], [0.25, 0.1], [0, -0.2]]) { const l = box(inner, 0.035, 0.9, 0.035, mat('#3B3F6B'), dx * 0.6, 0, dz); l.rotation.set(dz * 0.4, 0, -dx * 0.4); }
         board(0.68, 0.72, posterTex('huddle', colr), 0.6);
       }
+    } else if (p.k === 'scary') {
+      // the hacker warning: black and red, built to frighten
+      g.position.set(sl.x, 0, sl.y + 0.25);
+      cyl(inner, 0.025, 0.7, mat('#3B3F6B'), 0, 0, -0.03);
+      cyl(inner, 0.16, 0.03, mat('#3B3F6B'), 0, 0, -0.03);
+      board(0.58, 0.7, canvasTex(256, 300, (c, w, h) => {
+        c.fillStyle = '#120E2A'; c.fillRect(0, 0, w, h);
+        // a hooded figure
+        c.fillStyle = '#2E2A4A'; c.beginPath(); c.arc(w / 2, h * 0.36, 58, Math.PI, 0); c.lineTo(w / 2 + 70, h * 0.62); c.lineTo(w / 2 - 70, h * 0.62); c.closePath(); c.fill();
+        c.fillStyle = '#000000'; c.beginPath(); c.ellipse(w / 2, h * 0.38, 30, 36, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#E8434F'; c.beginPath(); c.arc(w / 2 - 11, h * 0.37, 5, 0, Math.PI * 2); c.arc(w / 2 + 11, h * 0.37, 5, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#E8434F'; c.font = '900 40px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText('HE CAN SEE', w / 2, h * 0.74); c.fillText('YOUR SCREEN', w / 2, h * 0.87);
+      }), 0.62);
+    } else if (p.k === 'fine') {
+      // the fine, announced on the office screen
+      g.position.set(sl.x, sl.h, 1.05);
+      box(inner, 1.12, 0.68, 0.05, mat('#120E2A'), 0, -0.34, 0);
+      const tex = canvasTex(320, 192, (c, w, h) => {
+        c.fillStyle = '#E8434F'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#FFFFFF'; c.font = 'italic 900 84px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText('£5 FINE', w / 2, h * 0.42);
+        c.font = '800 24px "DM Sans", sans-serif'; c.fillText('for every open screen', w / 2, h * 0.78);
+      });
+      const sm = new THREE.MeshStandardMaterial({ map: tex, emissive: col('#FFFFFF'), emissiveMap: tex, emissiveIntensity: 0.9, roughness: 0.4 });
+      const sf = mesh(new THREE.PlaneGeometry(1.02, 0.58), sm, inner, false); sf.position.set(0, 0, 0.03);
+    } else if (p.k === 'shame') {
+      // the wall of shame: names, in red
+      g.position.set(sl.x, 0, sl.y + 0.25);
+      for (const sd of [-1, 1]) box(inner, 0.05, 0.62, 0.05, mat('#3B3F6B'), sd * 0.34, 0, -0.03);
+      const names = (W.L && W.L.people ? W.L.people.map((q) => q.first) : ['Sam', 'Alex', 'Jo', 'Kit']).slice(0, 4);
+      board(0.9, 0.78, canvasTex(320, 280, (c, w, h) => {
+        c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#E8434F'; c.fillRect(0, 0, w, 60);
+        c.fillStyle = '#FFFFFF'; c.font = '900 36px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText('WALL OF SHAME', w / 2, 32);
+        c.textAlign = 'left'; c.font = '800 26px "DM Sans", sans-serif';
+        names.forEach((nm, i) => { c.fillStyle = INK; c.fillText(nm, 70, 98 + i * 46); c.strokeStyle = '#E8434F'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(30, 88 + i * 46); c.lineTo(48, 106 + i * 46); c.moveTo(48, 88 + i * 46); c.lineTo(30, 106 + i * 46); c.stroke(); });
+      }), 0.58);
+    } else if (p.k === 'training') {
+      // a pull-up banner for the compulsory course
+      g.position.set(sl.x, 0, sl.y + 0.3);
+      box(inner, 0.6, 0.06, 0.2, mat('#3B3F6B'), 0, 0, 0);
+      board(0.54, 1.3, canvasTex(160, 380, (c, w, h) => {
+        c.fillStyle = '#2F6BFF'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#FFFFFF'; c.font = '900 30px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText('SECURITY', w / 2, 60); c.fillText('E-LEARNING', w / 2, 94);
+        c.beginPath(); c.arc(w / 2, 190, 42, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#2F6BFF'; c.beginPath(); c.moveTo(w / 2 - 12, 168); c.lineTo(w / 2 + 20, 190); c.lineTo(w / 2 - 12, 212); c.closePath(); c.fill();
+        c.fillStyle = '#FFE14D'; c.font = '900 34px "Barlow Condensed", sans-serif'; c.fillText('MANDATORY', w / 2, 290);
+        c.fillStyle = '#FFFFFF'; c.font = '800 20px "DM Sans", sans-serif'; c.fillText('30 minutes', w / 2, 326);
+      }), 0.06);
     }
+    // a red flash when this backfires on someone
+    const bad = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('#FF2E4D'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    bad.scale.set(1.8, 1.8, 1); bad.position.y = 0.9; bad.visible = false; inner.add(bad);
+    out.bad = bad;
     return out;
   }
   function wallBoard(o, n, colr) {
@@ -642,6 +698,9 @@
         o.glow.visible = on; o.glow.material.opacity = 0.35 + 0.15 * Math.sin(wt * 3);
       }
       if (o.wallTex) wallBoard(o, Math.min(8, W.wallStars || 0), OH.R.FAMCOL[OH.INTERVENTIONS[p.k].fam]);
+      const gb = W.glowBad && W.glowBad[p.slot] != null ? W.rt - W.glowBad[p.slot] : 99;
+      o.bad.visible = gb < 1.4;
+      if (o.bad.visible) { o.bad.material.opacity = 1 - gb / 1.4; o.inner.scale.multiplyScalar(1 + 0.08 * Math.sin(gb * 20) * (1 - gb / 1.4)); }
     }
     for (const [key, o] of placedMap) if (!want.has(key)) { room.remove(o.g); if (o.extra) room.remove(o.extra); placedMap.delete(key); }
   }
@@ -1089,6 +1148,12 @@
     let k = Math.max(8, Math.min(area.w / bw, area.h / bh));
     let left = (b.minX + b.maxX) / 2 - (area.x + area.w / 2) / k;
     let top = (b.minY + b.maxY) / 2 + (area.y + area.h / 2) / k;
+    // the player's own zoom: pinch, wheel or trackpad, about a point on the floor
+    const UZ = OH.userZoom;
+    if ((!focus || !(focus.k > 0)) && UZ && UZ.k > 1.001 && UZ.x != null) {
+      const zk = k * UZ.k, [ux, uy] = camXY(UZ.x, 0.4, UZ.y);
+      k = zk; left = ux - (area.x + area.w / 2) / k; top = uy + (area.y + area.h / 2) / k;
+    }
     if (focus && focus.k > 0) {
       const zs = k * 1.8, [fx, fy] = camXY(focus.x, 0.5, focus.y);
       const zl = fx - (area.x + area.w / 2) / zs, zt = fy + (area.y + area.h * 0.62) / zs;

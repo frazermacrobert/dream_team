@@ -286,7 +286,7 @@
   function floatText(c, f, s, rt) {
     const age = rt - f.t0; if (age > f.dur) return false;
     const p = age / f.dur;
-    const x = view.ox + f.x * s, y = view.oy + f.y * s * YK - easeOut(Math.min(1, p * 1.6)) * s * 0.8;
+    const q0 = SC(f.x, f.y, 0), x = q0.x, y = q0.y - easeOut(Math.min(1, p * 1.6)) * s * 0.8;
     const base = { s: 0.3, m: 0.36, l: 0.55, xl: 0.75 }[f.size] || 0.36;
     const min = { s: 12, m: 14, l: 20, xl: 26 }[f.size] || 14;
     const max = { s: 16, m: 19, l: 32, xl: 46 }[f.size] || 19;
@@ -372,12 +372,14 @@
       if (liveIds.has(e.id)) {
         const l = W.live.find((q) => q.e.id === e.id);
         const left = l && l.until ? clamp((l.until - W.t) / (l.until - l.t0), 0, 1) : 1;
-        const R0 = Math.max(16, s * 0.3), cy = hd.y - R0 - s * 0.1;
+        // with the round's nudge spent, the marker just shows what is happening; it no longer asks for a tap
+        const spent = W.mode === 'live' && W.ctx && W.ctx.nudge && W.ctx.nudge.n <= 0;
+        const R0 = Math.max(16, s * 0.3) * (spent ? 0.72 : 1), cy = hd.y - R0 - s * 0.1;
         ctx.fillStyle = INK; circle(ctx, hd.x, cy, R0 + 2); ctx.fill();
-        ctx.fillStyle = '#FF7A1A'; circle(ctx, hd.x, cy, R0); ctx.fill();
-        if (W.mode === 'live' || W.mode === 'intro') arc(ctx, hd.x, cy, R0 + 5, left, '#FFE14D', Math.max(3, s * 0.06));
+        ctx.fillStyle = spent ? '#C2602A' : '#FF7A1A'; circle(ctx, hd.x, cy, R0); ctx.fill();
+        if (!spent && (W.mode === 'live' || W.mode === 'intro')) arc(ctx, hd.x, cy, R0 + 5, left, '#FFE14D', Math.max(3, s * 0.06));
         icon(ctx, 'unlock', hd.x, cy + R0 * 0.08, R0 * 0.55, '#FFFFFF');
-        if (e.hint) drawHand(ctx, hd.x + R0 * 0.9, cy + R0 * 0.9 + Math.sin(wt * 9) * R0 * 0.25, R0 * 1.1);
+        if (e.hint && !spent) drawHand(ctx, hd.x + R0 * 0.9, cy + R0 * 0.9 + Math.sin(wt * 9) * R0 * 0.25, R0 * 1.1);
       } else if (e.habit && !it.zoe) {
         const r = Math.max(8, s * 0.14);
         ctx.fillStyle = INK; circle(ctx, hd.x, hd.y - r - 2, r + 1.5); ctx.fill();
