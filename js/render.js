@@ -427,6 +427,7 @@
     const pulse = 0.5 + 0.5 * Math.sin(wt * 3);
     for (const id in hot.desks) {
       const d = W.L.people[+id].desk, n = hot.desks[id];
+      if (OH.Scene.ring) { OH.Scene.ring(d.sx + 0.5, d.sy + 0.5, 0.75 + n * 0.16, '#FF7A1A', { glow: 0.45 + 0.2 * pulse }); continue; }
       const q = SC(d.sx + 0.5, d.sy + 0.5, 0);
       const r = s * (0.55 + n * 0.12);
       const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r);
@@ -436,8 +437,11 @@
     for (const k in hot.dests) {
       const D = W.S.dests[k]; if (!D) continue;
       const n = hot.dests[k];
-      floorEllipse(D.x, D.y, 0.55 + n * 0.1, 0.55 + n * 0.1);
-      ctx.strokeStyle = `rgba(255,122,26,${0.55 + 0.4 * pulse})`; ctx.lineWidth = Math.max(2, s * 0.05); ctx.setLineDash([s * 0.12, s * 0.1]); ctx.stroke(); ctx.setLineDash([]);
+      if (OH.Scene.ring) OH.Scene.ring(D.x, D.y, 0.55 + n * 0.1, '#FF7A1A', { dashed: true, width: 0.07, alpha: 0.6 + 0.4 * pulse, fill: 0.12, spin: wt * 0.2 });
+      else {
+        floorEllipse(D.x, D.y, 0.55 + n * 0.1, 0.55 + n * 0.1);
+        ctx.strokeStyle = `rgba(255,122,26,${0.55 + 0.4 * pulse})`; ctx.lineWidth = Math.max(2, s * 0.05); ctx.setLineDash([s * 0.12, s * 0.1]); ctx.stroke(); ctx.setLineDash([]);
+      }
       const q = SC(D.x, D.y, 0);
       pill(ctx, q.x, q.y - s * (0.6 + n * 0.1) * YK - s * 0.1, D.label + ' ' + n, s, '#FF7A1A', '#FFFFFF', 0.75);
     }
@@ -447,7 +451,8 @@
   function drawPreview(W, s, wt) {
     const pv = W.preview, A = OH.Sim.affects(W.L, pv.k, pv.slot);
     const col = FAMCOL[OH.INTERVENTIONS[pv.k].fam];
-    if (A.radius) {
+    if (A.radius && OH.Scene.ring) OH.Scene.ring(A.x, A.y, A.radius, col, { dashed: true, width: 0.07, fill: 0.14, spin: wt * 0.25 });
+    else if (A.radius) {
       floorEllipse(A.x, A.y, A.radius, A.radius);
       ctx.fillStyle = col + '22'; ctx.fill();
       ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, s * 0.05); ctx.setLineDash([s * 0.14, s * 0.1]); ctx.lineDashOffset = -wt * 20; ctx.stroke(); ctx.setLineDash([]);
@@ -455,6 +460,7 @@
     const pulse = 0.6 + 0.4 * Math.sin(wt * 6);
     for (const id of A.people) {
       const d = W.L.people[id].desk;
+      if (OH.Scene.ring) { OH.Scene.ring(d.sx + 0.5, d.sy + 0.5, 0.42, col, { width: 0.09, alpha: pulse, fill: 0.18 * pulse }); continue; }
       const q = SC(d.sx + 0.5, d.sy + 0.5, 0);
       ctx.strokeStyle = col; ctx.globalAlpha = pulse; ctx.lineWidth = Math.max(3, s * 0.08);
       ctx.beginPath(); ctx.ellipse(q.x, q.y, s * 0.42, s * 0.42 * YK, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
@@ -480,16 +486,20 @@
       const near = W.near && W.near.id === sl.id;
       if (taken.has(sl.id) && !near) continue;
       if (sl.type === 'desk' && !near) continue; // desks are tapped directly; their pins mark them
-      const q = SC(sl.x, sl.y, sl.h != null ? sl.h : 0.5);
-      const r = Math.max(13, s * (near ? 0.38 : 0.26)) * (near ? 1 : 1 + 0.06 * Math.sin(wt * 3 + sl.x));
+      const bob = near ? 0 : Math.sin(wt * 2.2 + sl.x) * 0.04;
+      const q = SC(sl.x, sl.y, (sl.h != null ? sl.h : 0.5) + bob);
+      const r = Math.max(13, s * (near ? 0.32 : 0.22));
+      const onFloor = !sl.wall && sl.type !== 'desk';
+      if (onFloor && OH.Scene.ring) OH.Scene.ring(sl.x, sl.y, near ? 0.5 : 0.34, near ? '#FF4F6E' : '#FFFFFF', { width: 0.05, alpha: near ? 1 : 0.85, fill: near ? 0.22 : 0.16 });
       ctx.save();
-      ctx.fillStyle = near ? 'rgba(255,255,255,0.4)' : 'rgba(18,14,42,0.45)';
-      circle(ctx, q.x, q.y, r); ctx.fill();
-      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = Math.max(2, s * (near ? 0.06 : 0.04));
-      ctx.setLineDash([r * 0.35, r * 0.25]); ctx.lineDashOffset = -wt * 8; circle(ctx, q.x, q.y, r); ctx.stroke(); ctx.setLineDash([]);
+      if (onFloor) { const f = SC(sl.x, sl.y, 0); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(1.5, s * 0.025); ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(q.x, q.y + r * 0.9); ctx.stroke(); }
+      ctx.shadowColor = 'rgba(18,14,42,0.4)'; ctx.shadowBlur = r * 0.6; ctx.shadowOffsetY = r * 0.15;
+      ctx.fillStyle = '#FFFFFF'; circle(ctx, q.x, q.y, r); ctx.fill();
+      ctx.shadowColor = 'transparent';
+      if (near) { ctx.strokeStyle = '#FF4F6E'; ctx.lineWidth = Math.max(3, s * 0.06); circle(ctx, q.x, q.y, r + 3); ctx.stroke(); }
       if (!taken.has(sl.id)) {
-        ctx.lineWidth = Math.max(2.5, s * 0.055); ctx.lineCap = 'round';
-        const k = r * 0.45;
+        ctx.strokeStyle = '#FF4F6E'; ctx.lineWidth = Math.max(3, s * 0.06); ctx.lineCap = 'round';
+        const k = r * 0.42;
         ctx.beginPath(); ctx.moveTo(q.x - k, q.y); ctx.lineTo(q.x + k, q.y); ctx.moveTo(q.x, q.y - k); ctx.lineTo(q.x, q.y + k); ctx.stroke();
       }
       ctx.restore();

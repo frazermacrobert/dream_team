@@ -190,20 +190,40 @@
     const wallM = mat('#F7ECE4'), lowM = mat('#E6D4E2'), trimM = mat('#FFFFFF');
     box(room, X1 - X0, WALLH, 0.3, wallM, (X0 + X1) / 2, 0, Z0 + 0.15);
     box(room, X1 - X0, 0.12, 0.04, mat('#E4D2E2'), (X0 + X1) / 2, 0, Z0 + 0.31, false); // skirting
+    // a navy feature wall behind the desks, so the habit board and the windows pop
+    const dz = (map.def && map.def.zones || []).find((z) => z[0] === 'desks');
+    if (dz) { const fx1 = dz[1], fx2 = dz[3] + 1; box(room, fx2 - fx1, WALLH - 0.14, 0.02, mat('#2E2A6E'), (fx1 + fx2) / 2, 0.12, Z0 + 0.32, false); }
+    const cityTex = canvasTex(256, 128, (c, cw2, ch2) => {
+      c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, cw2, ch2);
+      const r = OH.rng(77);
+      for (let i = 0; i < 22; i++) { const bx = i * 12 - 4 + r() * 6, bw = 10 + r() * 12, bh = 30 + r() * 70; c.fillStyle = `rgba(40,30,110,${0.22 + r() * 0.18})`; c.fillRect(bx, ch2 - bh, bw, bh); c.fillStyle = 'rgba(255,240,200,0.7)'; for (let k = 0; k < 6; k++) if (r() > 0.55) c.fillRect(bx + 2 + (k % 2) * 5, ch2 - bh + 6 + Math.floor(k / 2) * 10, 2, 3); }
+    });
+    cityTex.wrapS = THREE.RepeatWrapping; cityTex.repeat.set(0.3, 1);
     for (let x = 1; x < w - 1; x++) {
       if ('KCwH'.includes(map.ch(x, 1))) continue;
-      const wm = mat('#A9DCFF', { emissive: '#A9DCFF', emissiveIntensity: 0.75, roughness: 0.2 });
-      const win = mesh(new THREE.PlaneGeometry(0.8, 1.0), wm, room, false); win.position.set(x + 0.5, 1.6, Z0 + 0.305);
+      const t2 = cityTex.clone(); t2.needsUpdate = true; t2.offset.x = (x * 0.31) % 1;
+      const wm = new THREE.MeshStandardMaterial({ color: col('#A9DCFF'), map: t2, emissive: col('#A9DCFF'), emissiveMap: t2, emissiveIntensity: 0.8, roughness: 0.2 });
+      const win = mesh(new THREE.PlaneGeometry(0.8, 1.0), wm, room, false); win.position.set(x + 0.5, 1.6, Z0 + 0.336);
       windows.push(win);
-      box(room, 0.86, 0.05, 0.08, trimM, x + 0.5, 1.07, Z0 + 0.32, false); // sill
+      box(room, 0.86, 0.05, 0.08, trimM, x + 0.5, 1.07, Z0 + 0.35, false); // sill
+      box(room, 0.86, 0.04, 0.03, trimM, x + 0.5, 2.1, Z0 + 0.34, false); // head
     }
     // kitchen cupboards on the wall
     for (let x = 1; x < w - 1; x++) {
       if (!'KCw'.includes(map.ch(x, 1))) continue;
-      box(room, 0.9, 0.5, 0.32, mat('#FFFFFF'), x + 0.5, 1.45, Z0 + 0.46);
+      box(room, 0.9, 0.5, 0.32, mat('#79BFA1'), x + 0.5, 1.45, Z0 + 0.46);
+      box(room, 0.04, 0.4, 0.01, mat('#4E8F74'), x + 0.5, 1.5, Z0 + 0.625, false);
       box(room, 0.9, 0.04, 0.26, mat('#C98B52'), x + 0.5, 1.12, Z0 + 0.43, false);
       const r = OH.rng(x * 13);
       for (let i = 0; i < 3; i++) box(room, 0.12, 0.15, 0.12, mat(['#FF8A3D', '#33CC8C', '#2B59FF', '#FF4F8B'][Math.floor(r() * 4)]), x + 0.22 + i * 0.27, 1.16, Z0 + 0.45);
+    }
+    // the splashback behind the kitchen counters
+    const tiles = canvasTex(64, 32, (c) => { c.fillStyle = '#CFEFE2'; c.fillRect(0, 0, 64, 32); c.fillStyle = '#FFFFFF'; for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) c.fillRect(i * 8 + 1, j * 8 + 1, 6, 6); });
+    tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
+    for (let x = 1; x < w - 1; x++) {
+      if (!'KC'.includes(map.ch(x, 1)) || x === 1) continue;
+      const tm2 = tiles.clone(); tm2.needsUpdate = true; tm2.repeat.set(1.5, 0.6);
+      const sp = mesh(new THREE.PlaneGeometry(1, 0.26), new THREE.MeshStandardMaterial({ map: tm2, roughness: 0.4 }), room, false); sp.position.set(x + 0.5, 1.0, Z0 + 0.312);
     }
     // low cut-away side walls and a lip at the front
     let liftZ = null; for (let y = 0; y < h; y++) if (map.ch(0, y) === 'L') liftZ = y;
@@ -217,7 +237,7 @@
     const ck = canvasTex(128, 128, () => {});
     const clockM = new THREE.MeshBasicMaterial({ map: ck, transparent: true });
     const clockMesh = mesh(new THREE.CircleGeometry(0.2, 28), clockM, room, false);
-    clockMesh.position.set(11.5, 1.85, Z0 + 0.31);
+    clockMesh.position.set(11.5, 1.85, Z0 + 0.35);
     live.clock = { tex: ck, key: '' };
     // the habit board
     const bt = canvasTex(512, 160, () => {});
@@ -271,8 +291,8 @@
       if (k === 'g') { // a glass partition running front to back
         const gm = mat('#BFD6FF', { transparent: true, opacity: 0.32, roughness: 0.1 });
         const g = box(room, 0.05, 1.35, 0.98, gm, x + 0.5, 0, y + 0.5, false); g.receiveShadow = false;
-        box(room, 0.08, 0.05, 1.0, white, x + 0.5, 1.35, y + 0.5, false);
-        box(room, 0.08, 0.06, 1.0, mat('#B9C2E8'), x + 0.5, 0, y + 0.5, false);
+        box(room, 0.08, 0.05, 1.0, mat('#2E2A6E'), x + 0.5, 1.35, y + 0.5, false);
+        box(room, 0.08, 0.06, 1.0, mat('#2E2A6E'), x + 0.5, 0, y + 0.5, false);
       } else if (k === 'K' || k === 'C') {
         if (x === 1 && k === 'K') { // the fridge
           box(room, 0.86, 1.6, 0.8, white, x + 0.5, 0, y + 0.45);
@@ -280,8 +300,10 @@
           box(room, 0.14, 0.14, 0.02, mat('#FF4F8B'), x + 0.35, 1.2, y + 0.86, false);
           box(room, 0.16, 0.12, 0.02, mat('#FFE14D'), x + 0.55, 0.9, y + 0.86, false);
         } else {
-          box(room, 1.0, 0.86, 0.8, white, x + 0.5, 0, y + 0.45);
-          box(room, 1.02, 0.05, 0.84, mat('#E9E1F2'), x + 0.5, 0.86, y + 0.45, false);
+          box(room, 1.0, 0.86, 0.8, mat('#79BFA1'), x + 0.5, 0, y + 0.45);
+          box(room, 1.02, 0.05, 0.84, mat('#F6F0E8'), x + 0.5, 0.86, y + 0.45, false);
+          box(room, 0.3, 0.03, 0.02, mat('#2E2A6E'), x + 0.5, 0.72, y + 0.86, false);
+          box(room, 0.98, 0.08, 0.02, mat('#4E8F74'), x + 0.5, 0, y + 0.86, false);
           if (k === 'C') { // the coffee machine, with steam
             box(room, 0.4, 0.46, 0.34, mat('#2D2F45'), x + 0.5, 0.91, y + 0.4);
             ball(room, 0.035, mat('#FF4F5E', { emissive: '#FF4F5E', emissiveIntensity: 1 }), x + 0.62, 1.25, y + 0.58);
@@ -355,6 +377,7 @@
         box(room, 0.18, 0.5, 0.62, mat('#F07A2E'), x + 0.1, 0, y + 0.58); box(room, 0.18, 0.5, 0.62, mat('#F07A2E'), x2 + 0.9, 0, y + 0.58);
         for (let xx = x; xx <= x2; xx++) box(room, 0.78, 0.08, 0.5, mat('#FFC07A'), xx + 0.5, 0.36, y + 0.6, false);
         box(room, 0.3, 0.28, 0.1, mat('#2B59FF'), x + 0.4, 0.42, y + 0.45).rotation.z = 0.2;
+
       } else if (k === 'p') {
         const g = new THREE.Group(); g.position.set(x + 0.5, 0, y + 0.55); room.add(g);
         box(g, 0.74, 0.6, 0.56, mat('#F1EEF8'), 0, 0, 0);
@@ -550,7 +573,7 @@
       pulse.rotation.x = -Math.PI / 2; pulse.position.y = 0.005; inner.add(pulse);
       out.pulse = pulse; out.R = R;
     } else if (p.k === 'screen') {
-      g.position.set(sl.x, sl.h, 1.02);
+      g.position.set(sl.x, sl.h, 1.05);
       box(inner, 1.12, 0.68, 0.05, mat('#120E2A'), 0, -0.34, 0);
       const tex = canvasTex(320, 192, (c, w, h) => {
         c.fillStyle = '#2F6BFF'; c.fillRect(0, 0, w, h);
@@ -644,7 +667,7 @@
     const key = hb.x + '|' + hb.w + '|' + hb.people.map((p) => p.name + (p.on ? 1 : 0)).join(',') + (document.fonts && document.fonts.status);
     B.mesh.visible = true;
     B.mesh.scale.set(hb.w, 0.95, 1);
-    B.mesh.position.set(hb.x + hb.w / 2, 1.62, 1.04);
+    B.mesh.position.set(hb.x + hb.w / 2, 1.62, 1.06);
     if (B.key === key) return;
     B.key = key;
     const w = Math.round(160 * hb.w), h = 152, cv = B.tex.userData.cv;
@@ -826,6 +849,61 @@
     S.heads = [];
   }
 
+
+  // ---------- floor rings: reach, hotspots and build spots, laid on the floor ----------
+  // The 2D layer asks for them while it draws; they show from the next frame.
+  let ringQ = [], ringNext = [];
+  const ringPool = [];
+  const dashCache = {};
+  function dashedRing(r, w) {
+    const key = r.toFixed(2) + '|' + w.toFixed(3);
+    if (dashCache[key]) return dashCache[key];
+    const n = Math.max(8, Math.round((Math.PI * 2 * r) / 0.24)), pos = [];
+    const seg = 6, on = 0.6;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2, a1 = a0 + (on / n) * Math.PI * 2;
+      for (let j = 0; j < seg; j++) {
+        const t0 = a0 + ((a1 - a0) * j) / seg, t1 = a0 + ((a1 - a0) * (j + 1)) / seg;
+        const p = (a, rr2) => [Math.cos(a) * rr2, Math.sin(a) * rr2, 0];
+        pos.push(...p(t0, r - w / 2), ...p(t0, r + w / 2), ...p(t1, r + w / 2), ...p(t0, r - w / 2), ...p(t1, r + w / 2), ...p(t1, r - w / 2));
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    return (dashCache[key] = g);
+  }
+  const solidCache = {};
+  function solidRing(r, w) { const key = r.toFixed(2) + '|' + w.toFixed(3); return solidCache[key] || (solidCache[key] = new THREE.RingGeometry(Math.max(0.001, r - w / 2), r + w / 2, 64)); }
+  const DISC = new THREE.CircleGeometry(1, 48);
+  S.ring = function (x, y, r, colr, o) { ringNext.push(Object.assign({ x, y, r, col: colr }, o || {})); };
+  function ringSlot(i) {
+    let R = ringPool[i];
+    if (!R) {
+      const mk = (geo) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 1; scene.add(m); return m; };
+      R = ringPool[i] = { line: mk(DISC), fill: mk(DISC), glow: null };
+      const gm = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: glowTex('#FFFFFF'), transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+      gm.rotation.x = -Math.PI / 2; gm.renderOrder = 1; scene.add(gm); R.glow = gm;
+    }
+    return R;
+  }
+  function rings() {
+    ringQ = ringNext; ringNext = [];
+    let i = 0;
+    for (const q of ringQ) {
+      const R = ringSlot(i++), c = col(q.col), y0 = 0.03 + (i % 7) * 0.002;
+      R.glow.visible = !!q.glow;
+      if (q.glow) { R.glow.material.color.copy(c); R.glow.material.opacity = q.glow; R.glow.scale.setScalar(q.r); R.glow.position.set(q.x, y0, q.y); }
+      R.fill.visible = !!q.fill;
+      if (q.fill) { R.fill.material.color.copy(c); R.fill.material.opacity = q.fill; R.fill.scale.setScalar(q.r); R.fill.position.set(q.x, y0, q.y); }
+      R.line.visible = !!q.width;
+      if (q.width) {
+        R.line.geometry = q.dashed ? dashedRing(q.r, q.width) : solidRing(q.r, q.width);
+        R.line.material.color.copy(c); R.line.material.opacity = q.alpha == null ? 1 : q.alpha;
+        R.line.position.set(q.x, y0 + 0.001, q.y); R.line.rotation.z = q.spin || 0;
+      }
+    }
+    for (; i < ringPool.length; i++) { const R = ringPool[i]; R.line.visible = R.fill.visible = R.glow.visible = false; }
+  }
+
   // ---------- camera and the mapping between grid and screen ----------
   let v = { ox: 0, oy: 0, s: 40 };
   let F = { left: -10, top: 10, k: 40 };
@@ -926,7 +1004,8 @@
     if (cw !== cw2 || ch !== ch2 || renderer.getPixelRatio() !== pr) { cw = cw2; ch = ch2; renderer.setPixelRatio(pr); renderer.setSize(cw, ch, false); glCanvas.style.width = cw + 'px'; glCanvas.style.height = ch + 'px'; }
     const key = W.map.rows.join('') + '|' + (W.S && W.S.palette ? W.S.palette.accent : '');
     if (roomKey !== key) { roomKey = key; for (const [, o] of placedMap) { if (o.extra) room && room.remove(o.extra); } placedMap.clear(); build(W); for (const [, f] of figs) scene.remove(f.g); figs.clear(); }
-    if (W.compare) { cmp && (cmp.live = true); drawCompare(W, now, wt); return; }
+    rings();
+    if (W.compare) { for (const R of ringPool) R.line.visible = R.fill.visible = R.glow.visible = false; drawCompare(W, now, wt); return; }
     cmp = null;
     const t = W.t || 600;
     sky(t); lightFor(t, W.map);
