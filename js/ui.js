@@ -147,7 +147,7 @@
   function soundForPhase() {
     if (!OH.Audio) return;
     OH.Audio.room(['intro', 'observe', 'live'].includes(phase));
-    OH.Audio.music(['start', 'summary', 'build', 'score'].includes(phase));
+    OH.Audio.music(['start', 'summary', 'build', 'score', 'reveal'].includes(phase));
   }
   // the start screen: day one plays quietly behind the title
   function startAttract() {
@@ -174,7 +174,7 @@
     on('hudBudget', phase === 'build' || phase === 'live' || phase === 'summary');
     on('btnSpeed', phase === 'observe' || phase === 'live');
     const R = CFG.ROUNDS;
-    const names = { intro: ['Floor 4', 'Meet the team'], observe: ['Day one', 'Just watch'], summary: ['Day one', 'What happened'], build: ['Day two', 'Build for ' + R[round].name.toLowerCase()], live: ['Day two', R[round].name], score: ['Day two', 'Results'] };
+    const names = { intro: ['Floor 4', 'Meet the team'], observe: ['Day one', 'Just watch'], summary: ['Day one', 'What happened'], build: ['Day two', 'Build for ' + R[round].name.toLowerCase()], live: ['Day two', R[round].name], score: ['Day two', 'Results'], reveal: ['Day two', 'Results'] };
     const n = names[phase];
     if (n) { $('hudPhase').textContent = n[0]; $('hudSub').textContent = n[1]; }
   }
@@ -186,6 +186,7 @@
     return pool[(progress.plays - 1 + pool.length) % pool.length];
   }
   function startLevel() {
+    { const cb = document.getElementById('cmp'); if (cb) cb.remove(); }
     $('scrStart').classList.add('hidden');
     ['scrScore', 'scrPitch'].forEach((id) => $(id).classList.add('hidden'));
     if (OH.Pitch) OH.Pitch.stop();
@@ -590,8 +591,45 @@
   }
 
   // ---------- results ----------
+  // First the two shapes side by side (day one, day two), then the numbers.
   function showScore() {
     OH.Sim.commitDay(L, G);
+    if (OH.Scene.is3d && OH.Scene.canCompare && OH.Scene.canCompare(L, G)) reveal();
+    else scoreCard();
+  }
+  function reveal() {
+    const n1 = day1.incidents.length, n2 = G.ctx.incidents.length;
+    G.compare = { t0: performance.now() };
+    G.people = []; G.fx = []; G.floats = []; G.live = [];
+    setPhase('reveal');
+    hud();
+    const box = document.createElement('div'); box.id = 'cmp'; box.className = 'cmp';
+    box.innerHTML = `<div class="cmp-l one"><span>Day one</span><b>${n1}</b><i>left open</i></div>
+      <div class="cmp-l two"><span>Day two</span><b>${n2}</b><i>left open</i></div><div class="cmp-split"></div>`;
+    $('app').appendChild(box);
+    dock(`<div class="dk-main">
+        <div class="dk-k">The shape of the change</div>
+        <p>It's the same office, the same people and the same day. The only difference is what you changed. <b>Coral</b> lines are walks away from an open screen.</p>
+      </div>
+      <div class="dk-act"><button class="btn hot" id="dkGo"><kbd>N</kbd> See your score</button></div>`);
+    OH.Audio.round && OH.Audio.round();
+    const go = () => { const b = $('cmp'); if (b) b.remove(); scoreCard(); };
+    $('dkGo').onclick = go;
+    UI.primary = go;
+  }
+  function placeCompare() {
+    const box = $('cmp'), A = OH.Scene.compareAreas && OH.Scene.compareAreas();
+    if (!box || !A) return;
+    const [a, b] = A.areas;
+    const put = (el, r) => { el.style.left = r.x + 'px'; el.style.top = r.y + 'px'; el.style.width = r.w + 'px'; };
+    put(box.querySelector('.one'), a); put(box.querySelector('.two'), b);
+    const sp = box.querySelector('.cmp-split');
+    if (A.side) Object.assign(sp.style, { left: (a.x + a.w + b.x) / 2 + 'px', top: a.y + 'px', width: '2px', height: a.h + 'px' });
+    else Object.assign(sp.style, { left: a.x + 'px', top: (a.y + a.h + b.y) / 2 + 'px', width: a.w + 'px', height: '2px' });
+    const k = OH.Scene.compareProgress ? OH.Scene.compareProgress() : 1;
+    box.classList.toggle('done', k >= 1);
+  }
+  function scoreCard() {
     const sc = OH.Sim.score(L, G.ctx, day1.incidents.length);
     setPhase('score');
     hud();
@@ -819,7 +857,7 @@
 
   // ---------- pause & speed ----------
   function openPause() {
-    if (phase === 'start' || phase === 'pitch' || phase === 'score') return;
+    if (phase === 'start' || phase === 'pitch' || phase === 'score' || phase === 'reveal') return;
     if (G) G.paused = true;
     $('scrPause').classList.remove('hidden');
   }
@@ -875,6 +913,7 @@
       G.events.length = 0;
     }
     if (phase === 'live') nudgeWidget(false);
+    if (phase === 'reveal') placeCompare();
     const now = performance.now();
     if (now - last > 100) { last = now; hud(); refreshTracker(); }
   };

@@ -735,7 +735,7 @@
     for (const g of trailRoot.children) g.visible = false;
     if (!W || W.mode === 'intro') return;
     const recording = W.mode === 'observe' || W.mode === 'live';
-    if (recording && W.people) record(W);
+    if (recording && W.people) { record(W); storeFor(W).pins = W.pins; }
     if (W.mode === 'observe' && !W.attract && W.L) W.L._shape1 = storeFor(W);
     const ghost = W.L && W.L._shape1 && stores.get(W) !== W.L._shape1 ? W.L._shape1 : null;
     if (ghost) show(ghost, W.mode === 'build' ? 0.55 : 0.28);
@@ -748,12 +748,14 @@
   S.shapeOf = (W) => { const st = W && stores.get(W); return st ? { lines: st.core.n, open: st.glow.n } : null; };
 
   // glowing pins: where screens were left open, the desk glows coral
-  const pinPool = [];
-  function pinGlow(W, wt) {
+  const pinPool = [], pinPool2 = [];
+  function pinGlow(W, wt) { pinGlowList(W.pins, W.ghostPins, pinPool, wt, 1); }
+  function pinGlowList(pins, ghostPins, pool, wt, k) {
+    const pinPool = pool;
     const by = {};
-    const add = (p, n, ghost) => { const k = p.x + ',' + p.y; by[k] = by[k] || { x: p.x, y: p.y, n: 0, ghost }; by[k].n += n; if (!ghost) by[k].ghost = false; };
-    for (const p of W.pins || []) add(p, 1, false);
-    for (const p of W.ghostPins || []) add(p, p.n || 1, true);
+    const add = (p, n, ghost) => { const kk = p.x + ',' + p.y; by[kk] = by[kk] || { x: p.x, y: p.y, n: 0, ghost }; by[kk].n += n; if (!ghost) by[kk].ghost = false; };
+    for (const p of pins || []) add(p, 1, false);
+    for (const p of ghostPins || []) add(p, p.n || 1, true);
     let i = 0;
     for (const k in by) {
       const p = by[k];
@@ -762,10 +764,66 @@
       const pulse = 0.85 + 0.15 * Math.sin(wt * 3 + i);
       const sz = (0.75 + Math.min(4, p.n) * 0.2) * pulse;
       sp.scale.set(sz, sz, 1); sp.position.set(p.x, DESK + 0.2, p.y);
-      sp.material.opacity = p.ghost ? 0.4 : 0.7;
+      sp.material.opacity = (p.ghost ? 0.4 : 0.7) * k;
       sp.visible = true; i++;
     }
     for (; i < pinPool.length; i++) pinPool[i].visible = false;
+  }
+
+
+  // ---------- the two shapes, side by side ----------
+  S.canCompare = (L, G) => !!(L && L._shape1 && stores.get(G));
+  let cmp = null;
+  S.compareAreas = () => cmp;
+  S.compareProgress = () => (cmp ? cmp.k : 0);
+  const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+  function drawCompare(W, now, wt) {
+    const map = W.map, area = OH.R.area || { x: 0, y: 0, w: cw, h: ch };
+    const b = bounds(map), bw = b.maxX - b.minX, bh = b.maxY - b.minY;
+    const lab = ch < 560 ? 34 : 66; // room for the labels above each room
+    const gap = ch < 560 ? 10 : 28;
+    const sideK = Math.min((area.w - gap) / 2 / bw, (area.h - lab) / bh);
+    const stackK = Math.min(area.w / bw, (area.h - 2 * lab - gap) / 2 / bh);
+    const side = sideK >= stackK;
+    const halves = side
+      ? [{ x: area.x, y: area.y + lab, w: (area.w - gap) / 2, h: area.h - lab }, { x: area.x + (area.w + gap) / 2, y: area.y + lab, w: (area.w - gap) / 2, h: area.h - lab }]
+      : [{ x: area.x, y: area.y + lab, w: area.w, h: (area.h - gap) / 2 - lab }, { x: area.x, y: area.y + (area.h + gap) / 2 + lab, w: area.w, h: (area.h - gap) / 2 - lab }];
+    const k = easeInOut(clamp((now - W.compare.t0 - 400) / 3600, 0, 1));
+    // the labels sit just above where each room actually lands
+    const areas = halves.map((h) => { const kk = Math.min(h.w / bw, h.h / bh); const rw = bw * kk, rh = bh * kk; return { x: h.x + (h.w - rw) / 2, y: h.y + (h.h - rh) / 2 - lab, w: rw, h: rh + lab }; });
+    cmp = { areas, side, k: clamp((now - W.compare.t0 - 400) / 3600, 0, 1) };
+    for (const [, f] of figs) f.g.visible = false;
+    for (const sp of pinPool) sp.visible = false;
+    const t = 1020;
+    sky(t); lightFor(t, map);
+    laptops(wt);
+    if (trailRoot.parent !== scene) scene.add(trailRoot);
+    const one = W.L._shape1, two = stores.get(W);
+    renderer.setScissorTest(false);
+    renderer.clear();
+    renderer.setScissorTest(true);
+    [one, two].forEach((st, i) => {
+      for (const g of trailRoot.children) g.visible = false;
+      if (st.g.parent !== trailRoot) trailRoot.add(st.g);
+      st.g.visible = true;
+      for (const R of [st.core, st.glow]) { R.m.opacity = R.base; R.geo.setDrawRange(0, Math.floor(R.n * k) * 6); if (R.dirty) { R.geo.attributes.position.needsUpdate = true; R.geo.attributes.color.needsUpdate = true; R.dirty = false; } }
+      for (const [, o] of placedMap) { o.g.visible = i === 1; if (o.extra) o.extra.visible = i === 1; }
+      for (const sp of pinPool2) sp.visible = false;
+      // pins light up as the line reaches them
+      const pins = (st.pins || []).filter((p, j, arr) => j < Math.ceil(arr.length * k));
+      pinGlowList(pins, null, i === 0 ? pinPool : pinPool2, wt, 1);
+      S.fit(map, halves[i], null);
+      cam.left = F.left; cam.right = F.left + cw / F.k; cam.top = F.top; cam.bottom = F.top - ch / F.k; cam.updateProjectionMatrix();
+      const hh = halves[i];
+      const sx = side ? (i === 0 ? 0 : hh.x - gap / 2) : 0, sy = side ? 0 : (i === 0 ? 0 : hh.y - lab - gap / 2);
+      const sw = side ? (i === 0 ? hh.x + hh.w + gap / 2 : cw - sx) : cw, sh = side ? ch : (i === 0 ? hh.y + hh.h + gap / 2 : ch - sy);
+      renderer.setScissor(sx, ch - sy - sh, sw, sh);
+      renderer.render(scene, cam);
+      if (i === 0) for (const sp of pinPool) sp.visible = false;
+    });
+    renderer.setScissorTest(false);
+    for (const [, o] of placedMap) { o.g.visible = true; if (o.extra) o.extra.visible = true; }
+    S.heads = [];
   }
 
   // ---------- camera and the mapping between grid and screen ----------
@@ -868,6 +926,8 @@
     if (cw !== cw2 || ch !== ch2 || renderer.getPixelRatio() !== pr) { cw = cw2; ch = ch2; renderer.setPixelRatio(pr); renderer.setSize(cw, ch, false); glCanvas.style.width = cw + 'px'; glCanvas.style.height = ch + 'px'; }
     const key = W.map.rows.join('') + '|' + (W.S && W.S.palette ? W.S.palette.accent : '');
     if (roomKey !== key) { roomKey = key; for (const [, o] of placedMap) { if (o.extra) room && room.remove(o.extra); } placedMap.clear(); build(W); for (const [, f] of figs) scene.remove(f.g); figs.clear(); }
+    if (W.compare) { cmp && (cmp.live = true); drawCompare(W, now, wt); return; }
+    cmp = null;
     const t = W.t || 600;
     sky(t); lightFor(t, W.map);
     // the camera's frustum matches the fit

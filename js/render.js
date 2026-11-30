@@ -345,6 +345,7 @@
     view = { ox: sv.ox, oy: sv.oy, s: sv.s };
     YK = OH.Scene.K;
     OH.Scene.draw(ctx, W, W_, H, dpr, ui);
+    if (W.compare) return; // the two shapes side by side: the 3D layer draws it all
     const s = view.s, rt = W.rt || 0, wt = performance.now() / 1000;
 
     if (W.hot) drawHotspots(W, s, wt);

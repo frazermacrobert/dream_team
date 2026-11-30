@@ -52,6 +52,8 @@ fs.mkdirSync(OUT, { recursive: true });
       await page.waitForTimeout(120);
     }
   }
+  await page.waitForFunction(() => ['score', 'reveal'].includes(OH.UI.phase()), null, { timeout: 120000 });
+  if (await page.evaluate(() => OH.UI.phase() === 'reveal')) { await page.waitForTimeout(6000); await clickSel('#dkGo'); }
   await waitPhase('score'); await page.waitForTimeout(5000);
   if (await page.$('#scPitch')) {
     await clickSel('#scPitch'); await page.waitForTimeout(3000);

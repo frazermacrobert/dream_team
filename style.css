@@ -728,3 +728,20 @@ body[data-dock="right"] #dock .dk-act, body[data-dock="right"] #dock .trk { flex
 #dock p.shape-key { font-size: 14px; }
 #dock p.shape-key b { color: #FF6F8A; }
 @media (max-height: 560px) { #dock p.shape-key { font-size: 11.5px; } }
+
+/* the two shapes, side by side */
+.cmp { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.cmp-l { position: absolute; display: flex; align-items: baseline; justify-content: center; gap: 10px; color: #FFFFFF; font-family: var(--display, "Barlow Condensed"), sans-serif; text-shadow: 0 2px 12px rgba(18,14,42,0.55); opacity: 0; transform: translateY(8px); animation: cmpIn .5s ease-out forwards; }
+.cmp-l span { font-size: 22px; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: 0.04em; }
+.cmp-l b { font-size: 54px; font-weight: 900; font-style: italic; line-height: 1; }
+.cmp-l i { font-size: 20px; font-weight: 800; font-style: italic; text-transform: uppercase; }
+.cmp-l.one b { color: #FF6F8A; }
+.cmp-l.two { animation-delay: .25s; }
+.cmp-l.two b { color: #FFFFFF; transition: color .4s; }
+.cmp.done .cmp-l.two b { color: #3FE0A5; transform: scale(1.12); }
+.cmp-split { position: absolute; background: rgba(255,255,255,0.35); border-radius: 2px; }
+@keyframes cmpIn { to { opacity: 1; transform: none; } }
+@media (max-height: 560px) {
+  .cmp-l { gap: 6px; }
+  .cmp-l span { font-size: 13px; } .cmp-l b { font-size: 28px; } .cmp-l i { font-size: 12px; }
+}

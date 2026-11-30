@@ -96,6 +96,12 @@ fs.mkdirSync(OUT, { recursive: true });
     }
     if (r < 2) { await page.waitForFunction(() => OH.UI.phase() === 'build', null, { timeout: 30000 }); await page.waitForTimeout(500); await shot('10-between-r' + r); if (r === 0) await placeAt('soc-coffee', 'champion'); }
   }
+  await page.waitForFunction(() => ['score', 'reveal'].includes(OH.UI.phase()), null, { timeout: 60000 });
+  if (await page.evaluate(() => OH.UI.phase() === 'reveal')) {
+    await page.waitForTimeout(1500); await shot('10c-reveal-mid'); await checkCover('reveal');
+    await page.waitForTimeout(4500); await shot('10d-reveal');
+    await click('#dkGo');
+  }
   await page.waitForFunction(() => OH.UI.phase() === 'score', null, { timeout: 60000 });
   await page.waitForTimeout(1500);
   await shot('11-score');
