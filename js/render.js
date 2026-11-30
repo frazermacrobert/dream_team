@@ -479,6 +479,13 @@
       ctx.fillStyle = INK; circle(ctx, q.x, q.y, r + 2); ctx.fill();
       ctx.fillStyle = '#FFFFFF'; circle(ctx, q.x, q.y, r); ctx.fill();
       icon(ctx, TRAIT[p.ak] || 'chat', q.x, q.y, r * 0.62, '#2F6BFF');
+      // whose desk is whose, so a note goes to the right person
+      if (s < 34) continue;
+      const fs = Math.max(10, Math.min(14, s * 0.2));
+      ctx.font = `800 ${fs}px "DM Sans", sans-serif`;
+      const tw = ctx.measureText(p.first).width, nx = q.x + r + 4, ny = q.y;
+      ctx.fillStyle = 'rgba(18,14,42,0.82)'; rr(ctx, nx, ny - fs * 0.72, tw + 10, fs * 1.45, fs * 0.5); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(p.first, nx + 5, ny + 1);
     }
   }
 

@@ -5,8 +5,8 @@
   // ---------- Tuning ----------
   OH.CFG = {
     WALK: 0.5,            // tiles per game minute
-    WARP_FAST: 17,        // day two: game minutes per real second when nothing needs watching
-    WARP_DAY1: 24,        // day one is a time-lapse you watch, so it moves a little quicker
+    WARP_FAST: 14,        // day two: game minutes per real second when nothing needs watching
+    WARP_DAY1: 20,        // day one is a time-lapse you watch, so it moves a little quicker
     WARP_INCIDENT: 5,     // day one: someone walks off with their screen open
     WARP_LIVE: 2.4,       // a live nudge window is open
     WARP_SAVE: 4,         // an intervention is visibly working

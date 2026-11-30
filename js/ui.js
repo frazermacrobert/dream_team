@@ -22,6 +22,8 @@
     fine: SVG('<circle cx="12" cy="12" r="9.5" fill="#fff"/><path d="M14.8 8.6a2.8 2.8 0 00-4.8 2V16M8.2 12.6h4.6M8.2 16h7.4" stroke="#120E2A"/>'),
     shame: SVG('<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M8 21l2-4M16 21l-2-4M8.5 7.5l7 6M15.5 7.5l-7 6"/>'),
     learn: SVG('<rect x="2.5" y="4" width="19" height="12" rx="2"/><path d="M10 7.5l4.5 2.5L10 12.5z" fill="#fff"/><path d="M8 20h8M12 16v4"/>'),
+    turtle: '<svg viewBox="0 0 24 24"><ellipse cx="11" cy="13" rx="7" ry="5" fill="#33CC8C" stroke="#120E2A" stroke-width="1.6"/><path d="M6.5 12.5l2.2-3.2h4.6l2.2 3.2-2.2 3.2H8.7z" fill="none" stroke="#120E2A" stroke-width="1.2"/><circle cx="19.5" cy="11.5" r="2.6" fill="#33CC8C" stroke="#120E2A" stroke-width="1.6"/><circle cx="20.2" cy="11" r=".6" fill="#120E2A"/><path d="M6 17.5v2M15 17.5v2" stroke="#120E2A" stroke-width="2" stroke-linecap="round"/></svg>',
+    zoomout: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="#120E2A" stroke-width="2.2"/><path d="M15.5 15.5l5 5M7.5 10.5h6" stroke="#120E2A" stroke-width="2.2" stroke-linecap="round"/></svg>',
     nudge: SVG('<path d="M3 10v4h3l8 5V5L6 10z" fill="#fff"/><path d="M17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11"/>'),
     coin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#FFB800" stroke="#C98A00" stroke-width="2"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#FFE08A" stroke-width="2"/></svg>',
     pin: '<svg viewBox="0 0 24 24"><path d="M12 22s-7-7.2-7-12.2A7 7 0 0119 9.8C19 14.8 12 22 12 22z" fill="#E8434F" stroke="#120E2A" stroke-width="1.6"/><circle cx="12" cy="9.8" r="2.8" fill="#fff"/></svg>',
@@ -54,6 +56,8 @@
     $('btnRestart').onclick = () => { closePause(); startLevel(); };
     $('btnQuit').onclick = () => { closePause(); UI.showStart(); };
     $('btnSpeed').onclick = cycleSpeed;
+    $('btnSlow').innerHTML = ICON.turtle; $('btnSlow').onclick = toggleSlow;
+    $('btnZoomReset').innerHTML = ICON.zoomout; $('btnZoomReset').onclick = () => UI.resetZoom && UI.resetZoom();
     $('btnReset').onclick = () => {
       const b = $('btnReset');
       if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Tap again to wipe your stars'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Reset progress'; }, 3000); return; }
@@ -177,6 +181,8 @@
     on('hudClock', phase === 'observe' || phase === 'live');
     on('hudBudget', phase === 'build' || phase === 'live' || phase === 'summary');
     on('btnSpeed', phase === 'observe' || phase === 'live');
+    on('btnSlow', phase === 'observe' || phase === 'live');
+    if (G) speedUI();
     const R = CFG.ROUNDS;
     const names = { intro: ['Floor 4', 'Meet the team'], observe: ['Day one', 'Just watch'], summary: ['Day one', 'What happened'], build: ['Day two', 'Build for ' + R[round].name.toLowerCase()], live: ['Day two', R[round].name], score: ['Day two', 'Results'], reveal: ['Day two', 'Results'] };
     const n = names[phase];
@@ -304,7 +310,10 @@
     UI.primary = () => $('dkGo') && $('dkGo').click();
   }
   function observeDock() {
-    dock(`${tracker('observe')}<div class="dk-main"><div class="dk-cap" id="dkCap">Watching. Pins drop wherever a screen is left open.</div></div>`);
+    dock(`${tracker('observe')}<div class="dk-main"><div class="feed" id="dkFeed"></div></div>`);
+    feedReset();
+    feed('Watching. A pin drops wherever a screen is left open.', 'info');
+    if (OH.Scene.is3d && !UI.shown.zoomTip) { UI.shown.zoomTip = 1; feed('Pinch or scroll to look closer. The turtle slows everyone down.', 'tip'); }
     UI.primary = () => OH.Sim.skip();
   }
   function endObserve() {
@@ -374,6 +383,7 @@
         ${r > 0 && UI.insights && UI.insights.length ? insightHTML(UI.insights[UI.insights.length - 1], true) : ''}
         <div class="dk-line"><span class="chip twist c${r}">${tw[0]}</span><span>${tw[1]}.</span>
           ${hot.n ? `<span class="chip pinc">${ICON.pin}${hot.n} last time${topDest ? `, ${destName[topDest[0]].replace('the ', '')}` : ''}</span>` : ''}</div>
+        ${whoList(r)}
         ${newTools(r)}
         ${first && !UI.shown.buildHint ? '<div class="dk-hint">Tap a <b>+</b> or a desk to build</div>' : ''}
       </div>
@@ -381,8 +391,30 @@
         <button class="btn hot" id="dkGo"><kbd>N</kbd> Start ${R.name.toLowerCase()}</button>
       </div>`);
     if (first) UI.shown.buildHint = 1;
+    // tap a name to go straight to their desk
+    document.querySelectorAll('#dkInfo .who-c').forEach((b) => { b.onclick = () => { const sl = L.slots.find((q) => q.id === 'desk-' + L.people[+b.dataset.p].desk.i); if (sl) openRing(sl); }; });
     $('dkGo').onclick = () => beginRound();
     UI.primary = () => $('dkGo').click();
+  }
+  // who left screens open at this time of day last time, so a desk note goes to the right person
+  function openCounts(r) {
+    const by = {};
+    for (const p of day1.pins) { if (p.person == null) continue; const q = (by[p.person] = by[p.person] || { id: p.person, now: 0, all: 0 }); q.all++; if (p.round === r) q.now++; }
+    return Object.values(by).sort((a, b) => b.now - a.now || b.all - a.all);
+  }
+  function whoList(r) {
+    const list = openCounts(r).filter((q) => q.all > 0).slice(0, compact() ? 3 : 5);
+    if (!list.length) return '';
+    const when = ['this morning', 'at lunch', 'this afternoon'][r];
+    return `<div class="who"><span class="who-l">Left open ${when} last time</span>${list.map((q) => {
+      const pp = L.people[q.id], noted = L.plan.some((p) => p.k === 'note' && p.slot === 'desk-' + pp.desk.i);
+      return `<button class="who-c ${q.now ? '' : 'quiet'} ${noted ? 'noted' : ''}" data-p="${q.id}" title="${pp.first}, ${pp.A.label.toLowerCase()}: ${q.all} on day one, ${q.now} ${when}">${pp.first}<b>${q.now}</b>${noted ? ICON.check : ''}</button>`;
+    }).join('')}</div>`;
+  }
+  function personCard(pp) {
+    const q = openCounts(round).find((x) => x.id === pp.id) || { now: 0, all: 0 };
+    const when = ['this morning', 'at lunch', 'this afternoon'][round];
+    return `<div class="dk-k">${pp.first}'s desk</div><h3>${pp.first} <em class="arch">${pp.A.label}</em></h3><p>${pp.A.note} Left their screen open <b>${q.all} time${q.all === 1 ? '' : 's'}</b> on day one, <b>${q.now}</b> ${when}.</p>`;
   }
   function newTools(r) {
     const now = available(r), before = r > 0 ? available(r - 1) : [];
@@ -398,7 +430,7 @@
     const placed = opt.remove;
     box.innerHTML = placed
       ? `<div class="dk-k">${slot.label}</div><h3><span class="fdot" style="--fc:${FAMCOL[D.fam]}">${iconFor(opt.k)}</span>${D.name}</h3><p>${D.d}</p><p class="dk-small">${opt.locked ? 'Placed in an earlier round. It stays.' : `Tap again to remove it and get ${D.cost} back.`}</p>`
-      : `<div class="dk-k">${OH.FAMILIES[D.fam].name}</div><h3><span class="fdot" style="--fc:${FAMCOL[D.fam]}">${iconFor(opt.k)}</span>${D.name} <em class="cost">${ICON.coin}${D.cost}</em></h3><p>${D.d}</p>${D.cost > L.budget ? '<p class="dk-small warn">Not enough coins yet.</p>' : '<p class="dk-small">Tap again to place it.</p>'}`;
+      : (slot.type === 'desk' ? (() => { const pp = L.people.find((q) => q.desk.i === slot.desk); return pp ? personCard(pp) : ''; })() : '') + `<div class="dk-k">${OH.FAMILIES[D.fam].name}</div><h3><span class="fdot" style="--fc:${FAMCOL[D.fam]}">${iconFor(opt.k)}</span>${D.name} <em class="cost">${ICON.coin}${D.cost}</em></h3><p>${D.d}</p>${D.cost > L.budget ? '<p class="dk-small warn">Not enough coins yet.</p>' : '<p class="dk-small">Tap again to place it.</p>'}`;
   }
 
   function beginRound() {
@@ -417,7 +449,9 @@
     hud();
   }
   function liveDock() {
-    dock(`${tracker('live')}<div class="dk-main"><div class="dk-nudge" id="dkNudge"></div><p class="dk-small" id="dkLiveTip">${UI.shown.liveTip ? '' : 'You have <b>one nudge</b> this round. Tap someone who walks off with an <b>orange</b> screen.'}</p></div>`);
+    dock(`${tracker('live')}<div class="dk-main live"><div class="dk-nudge" id="dkNudge"></div><div class="feed" id="dkFeed"></div></div>`);
+    feedReset();
+    if (!UI.shown.liveTip) feed('You have <b>one nudge</b> this round. Tap someone who walks off with an <b>orange</b> screen.', 'tip');
     UI.shown.liveTip = 1;
     UI.primary = () => OH.Sim.skip();
     nudgeWidget(true);
@@ -459,6 +493,18 @@
     box.innerHTML = `<span class="nc-l">${N.n ? 'Your nudge' : 'Nudge used'}</span>${html}<span class="nc-t">${N.n ? 'One a round. Pick your moment.' : 'Back next round.'}</span>`;
   }
 
+  // the feed: the last few things that happened, newest first, so nothing scrolls past unread
+  let feedItems = [];
+  function feedReset() { feedItems = []; }
+  function feed(html, kind) {
+    const box = $('dkFeed'); if (!box) return;
+    const t = G && (phase === 'observe' || phase === 'live') ? fmtClock(G.t) : '';
+    feedItems.unshift({ html, kind: kind || 'info', t, id: Math.random() });
+    const max = compact() ? 2 : 3;
+    feedItems = feedItems.slice(0, max);
+    box.innerHTML = feedItems.map((f, i) => `<div class="fd ${f.kind} ${i === 0 ? 'new' : ''}" style="--age:${i}">${f.t && f.kind !== 'tip' ? `<span class="fd-t">${f.t}</span>` : ''}<span class="fd-x">${f.html}</span></div>`).join('');
+  }
+  const fmtClock = (t) => { const h = Math.floor(t / 60), m = Math.floor(t % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
   function dock(html) {
     const d = $('dock');
     d.innerHTML = html;
@@ -496,6 +542,7 @@
       opts = opts.filter((o) => !(o.k === 'champion' && L.plan.some((p) => p.k === 'champion')));
     }
     P.ringOpts = opts;
+    if (slot.type === 'desk' && $('dkInfo')) { const pp = L.people.find((q) => q.desk.i === slot.desk); if (pp) $('dkInfo').innerHTML = personCard(pp); }
     const ring = $('ring');
     ring.innerHTML = `<div class="rg-label">${slot.label}</div>` + opts.map((o, i) => {
       const D = I[o.k];
@@ -924,6 +971,7 @@
     if (k === ' ') { ev.preventDefault(); if (paused) closePause(); else openPause(); return; }
     if (paused) { if (k === 'Escape') closePause(); return; }
     if (k === 'f' || k === 'F') { cycleSpeed(); return; }
+    if (k === 't' || k === 'T') { toggleSlow(); return; }
     if (phase === 'build' && P && P.ringSlot) {
       if (/^[1-9]$/.test(k)) { const i = +k - 1; if (P.ringOpts[i]) { sel = i; UI.mouseInfo = true; pickOpt(i); } return; }
       if (k === 'Escape') { closeRing(); buildDock(); return; }
@@ -942,7 +990,20 @@
     if (!G || (phase !== 'observe' && phase !== 'live')) return;
     const sp = [1, 2, 3];
     G.speed = sp[(sp.indexOf(G.speed) + 1) % sp.length];
-    $('btnSpeed').textContent = G.speed + '×';
+    speedUI();
+  }
+  // slow motion: everyone moves at a stroll, so you can follow who goes where
+  const SLOW = 0.3;
+  function toggleSlow() {
+    if (!G || (phase !== 'observe' && phase !== 'live')) return;
+    G.speed = G.speed < 1 ? 1 : SLOW;
+    speedUI();
+  }
+  function speedUI() {
+    const slow = G && G.speed < 1;
+    $('btnSpeed').textContent = slow ? '1×' : (G ? G.speed : 1) + '×';
+    $('btnSpeed').classList.toggle('dim', slow);
+    $('btnSlow').classList.toggle('active', slow);
   }
 
   // ---------- per-frame ----------
@@ -990,6 +1051,7 @@
     }
     if (phase === 'live') nudgeWidget(false);
     if (phase === 'reveal') placeCompare();
+    { const zb = $('btnZoomReset'); if (zb) zb.classList.toggle('hidden', !(OH.userZoom && OH.userZoom.k > 1.001 && ['observe', 'summary', 'build', 'live'].includes(phase))); }
     const now = performance.now();
     if (now - last > 100) { last = now; hud(); refreshTracker(); }
   };
@@ -1026,12 +1088,18 @@
     if (ev.kind === 'habit') Au.habit();
     if (ev.kind === 'nudged') Au.nudge();
     if (ev.kind === 'harm') Au.fail();
-    if (ev.kind === 'caption') { const c = $('dkCap'); if (c) { c.innerHTML = `<b>${ev.text.split('. ')[0]}.</b> ${ev.text.split('. ').slice(1).join('. ')} Screen left open.`; c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
+    if (ev.kind === 'caption') { const parts = ev.text.split('. '); feed(`${parts.slice(1).join('. ')} <b>Screen left open.</b>`, 'bad'); }
+    if (phase === 'live') {
+      const e = ev.e, nm = e && e.first ? `<b>${e.first}</b>` : '';
+      if (ev.kind === 'open') feed(`${nm} walked off with their screen open.${G.ctx.nudge.n ? ' Nudge them?' : ''}`, 'bad');
+      if (ev.kind === 'nudged') feed(`${nm} went back and locked it.`, 'good');
+      if (ev.kind === 'lock' && e && e.o && e.o.cause && I[e.o.cause]) feed(`Your ${I[e.o.cause].name.toLowerCase()} worked on ${nm}.`, 'good');
+      if (ev.kind === 'habit' && e) feed(`${nm} has made it a habit.`, 'habit');
+      if (ev.kind === 'harm') feed(`Your ${I[ev.k].name.toLowerCase()} backfired on ${nm}.`, 'harm');
+    }
     if (ev.kind === 'coin' && !OH.R.coinTarget) { const b = $('hudBudget'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
     if (ev.kind === 'pizza') { holdFor(1300); stamp('Pizza is here!', 'Everyone heads for the kitchen', '#FF8A1A', 1300); OH.Audio.pizza(); }
     if (ev.kind === 'deadline') { holdFor(1300); stamp('4pm deadline', 'Everyone is rushing', '#E8434F', 1300); }
-    if (ev.kind === 'open' && phase === 'live') { const t = $('dkLiveTip'); if (t && !UI.shown.tapTold) { UI.shown.tapTold = 1; t.innerHTML = G.ctx.nudge.n ? '<b>Nudge them, or save it for someone else?</b>' : ''; } }
-    if (ev.kind === 'nudged') { const t = $('dkLiveTip'); if (t) t.innerHTML = ''; }
     if (ev.kind === 'roundEnd') {
       const r = ev.round;
       const ins = insightFor(r); if (ins) (UI.insights = UI.insights || []).push(ins);
@@ -1067,5 +1135,5 @@
     if (p) UI.hoverLabel = { x: q.x, y: q.y, h: (q.h || 0.5) + 0.5, text: I[p.k].name, col: FAMCOL[I[p.k].fam] };
   }
 
-  UI.presText = () => '<b>N</b> next &nbsp; <b>S</b> skip intro &nbsp; <b>R</b> restart &nbsp; <b>Space</b> pause &nbsp; <b>F</b> speed &nbsp; <b>M</b> sound';
+  UI.presText = () => '<b>N</b> next &nbsp; <b>S</b> skip intro &nbsp; <b>R</b> restart &nbsp; <b>Space</b> pause &nbsp; <b>F</b> speed &nbsp; <b>T</b> slow motion &nbsp; <b>M</b> sound';
 })();

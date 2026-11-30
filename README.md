@@ -39,6 +39,8 @@ Floors 14, 9 and G appear in the tower as coming soon. Level 2 (reception and ta
 
 **Zoom**: pinch, scroll or use a trackpad to look closer, drag to look around, double-tap or double-click to reset.
 
+**Slow motion**: the turtle button (or `T`) slows everyone to a stroll, so you can follow who goes where. The panel keeps a short feed of what just happened, newest first, so two things in quick succession are both readable. While building, desks carry their owner's name, and the panel lists who left screens open at this time of day last time; tap a name to go to their desk.
+
 ## Project layout
 
 ```
