@@ -77,6 +77,8 @@ Most balancing lives in `js/data.js`: timing and scoring in `CFG`, effect sizes 
 ## Notes
 
 - The office is drawn in 3D with WebGL, underneath a 2D canvas that carries the game layer (pins, markers, speech, taps). Without WebGL, or with `?flat` in the address, the 2D diorama draws it instead. On a slow machine the 3D picture steps down by itself (sharpness, then soft shadows, then shadows).
+- The board pitch happens in a 3D boardroom in the same style. A perspective camera looks down the table, so the pitch's lanes stay straight and the game layer draws objections and answers on top. The board cheers when you answer an objection and winces when one gets through.
+- After day two, the room splits in two: day one's shape and day two's shape draw themselves in side by side before the score.
 - Every walk leaves a line on the floor: blue-violet for an ordinary walk, coral for a walk away from an open screen. Day one's shape stays faintly on the floor through day two.
 - Headless test browsers render WebGL in software, which is slow. `tools/smoke.js` takes `GL=6` to draw the 3D layer every sixth frame (`FAST=1` skips day one at 1920).
 

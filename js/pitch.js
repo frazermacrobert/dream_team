@@ -225,7 +225,12 @@
     const c = OH.R.ctx2d(); if (!c || !S) return;
     const d = OH.R.dims();
     c.setTransform(d.dpr, 0, 0, d.dpr, 0, 0);
-    const L = layout(), P = persp(L);
+    const L = layout();
+    // the boardroom in 3D when it can be; the game layer is drawn on top either way
+    const P3 = OH.Scene.drawPitch ? OH.Scene.drawPitch(S, L, d) : null;
+    const P = P3 || persp(L);
+    if (P3) c.clearRect(0, 0, d.w, d.h);
+    if (!P3) {
     // the back wall: a big window onto the sunset
     const g = c.createLinearGradient(0, 0, 0, P.Yf + 20);
     g.addColorStop(0, '#3A1F78'); g.addColorStop(0.6, '#C2408F'); g.addColorStop(1, '#FF8A5C');
@@ -249,11 +254,13 @@
     c.fillStyle = INK; c.font = `italic 900 ${sh * 0.34}px "Barlow Condensed", sans-serif`;
     c.fillText(S.resultText || 'Fewer open screens', P.cx, sy + sh * 0.58);
     if (sh > 70) { c.fillStyle = '#2F6BFF'; c.font = `800 ${sh * 0.13}px "DM Sans", sans-serif`; c.fillText('screens left open, before and after', P.cx, sy + sh * 0.86); }
+    }
 
     const shake = S.shake > 0 ? (Math.random() - 0.5) * 14 * S.shake : 0;
     c.save(); c.translate(shake, 0);
     // chairs along both sides (the board is out of shot; the room is theirs)
     const seats = [0.12, 0.3, 0.48, 0.66];
+    if (!P3) {
     for (const yy of seats) for (const side of [-1, 1]) {
       const k = P.k(yy), x = P.x(side < 0 ? -0.08 : 1.08, yy), y = P.y(yy);
       chair(c, x, y, k * Math.min(1.6, L.w / 500), side);
@@ -277,6 +284,7 @@
       cup(c, P.x(0.94, yy), P.y(yy), k, ['#14B8A6', '#FFFFFF', '#FF8A1A', '#8E5CF7'][i]);
       pad(c, P.x(0.9, yy + 0.04), P.y(yy + 0.04), k);
     });
+    }
     // the line they must not cross
     const dy = P.y(0.84);
     c.strokeStyle = S.rt - S.flash < 0.4 ? '#FF5E7A' : 'rgba(255,225,77,0.6)'; c.setLineDash([10, 10]); c.lineWidth = 3;
@@ -328,10 +336,12 @@
       c.fillStyle = '#FF4F8B'; c.fillRect(x - r * 0.7, y - r * 0.15, r * 1.4, r * 0.3);
     }
     // Zoë, presenting from the near end
-    const zs = clamp(L.h / 6.2, 44, 120);
-    const zx = P.x(S.px, 0.95), zy = P.y(0.95) + zs * 0.12;
-    c.fillStyle = 'rgba(18,14,42,0.35)'; c.beginPath(); c.ellipse(zx, zy + zs * 0.3, zs * 0.3, zs * 0.08, 0, 0, Math.PI * 2); c.fill();
-    OH.R.drawFigure(c, OH.ZOE.look, zx, zy, zs, { walk: Math.abs(S.tx - S.px) > 0.01, phase: S.rt * 10, fy: -1, fx: 1, t: S.rt, id: 42 });
+    if (!P3) {
+      const zs = clamp(L.h / 6.2, 44, 120);
+      const zx = P.x(S.px, 0.95), zy = P.y(0.95) + zs * 0.12;
+      c.fillStyle = 'rgba(18,14,42,0.35)'; c.beginPath(); c.ellipse(zx, zy + zs * 0.3, zs * 0.3, zs * 0.08, 0, 0, Math.PI * 2); c.fill();
+      OH.R.drawFigure(c, OH.ZOE.look, zx, zy, zs, { walk: Math.abs(S.tx - S.px) > 0.01, phase: S.rt * 10, fy: -1, fx: 1, t: S.rt, id: 42 });
+    }
     // pops
     for (const p of S.pops) {
       const a = (S.rt - p.t0) / 1.2;

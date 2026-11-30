@@ -904,6 +904,152 @@
     for (; i < ringPool.length; i++) { const R = ringPool[i]; R.line.visible = R.fill.visible = R.glow.visible = false; }
   }
 
+
+  // ---------- the board pitch: a boardroom in the same world ----------
+  // The pitch game works in lanes: x across the table, y from the far end (0) to Zoë (1).
+  // A real perspective camera down the table keeps every lane straight, so the game layer
+  // only needs this mapping and can carry on drawing objections and answers on top.
+  const TL = 7.2, TW = 2.8, LW = TW * 0.9;
+  let PB = null;
+  function buildPitch() {
+    const ps = new THREE.Scene();
+    const root = new THREE.Group(); ps.add(root);
+    ps.add(new THREE.HemisphereLight(col('#FFD6E4'), col('#2A1F5E'), 0.75));
+    const sunP = new THREE.DirectionalLight(col('#FFB27A'), 1.7);
+    sunP.position.set(-4, 7, -TL - 10); sunP.target.position.set(0, 0, -TL / 2);
+    sunP.castShadow = true; sunP.shadow.mapSize.set(2048, 2048); sunP.shadow.radius = 5; sunP.shadow.bias = -0.0006;
+    Object.assign(sunP.shadow.camera, { left: -8, right: 8, top: 10, bottom: -10, near: 1, far: 40 });
+    ps.add(sunP, sunP.target);
+    const front = new THREE.DirectionalLight(col('#C9D0FF'), 0.55); front.position.set(3, 6, 6); ps.add(front);
+    // the sunset outside
+    const R = S.skyAt(1010);
+    ps.background = canvasTex(64, 256, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, R[0]); g.addColorStop(0.55, R[1]); g.addColorStop(1, R[2]); c.fillStyle = g; c.fillRect(0, 0, w, h); });
+    const zBack = -TL - 2.4;
+    // floor, a darker runner under the table, side walls
+    box(root, 14, 0.2, TL + 12, mat('#3B2D7A'), 0, -0.2, -TL / 2 + 1, false);
+    box(root, TW + 2.6, 0.01, TL + 2.4, mat('#4A3A98'), 0, 0, -TL / 2, false);
+    for (const sd of [-1, 1]) box(root, 0.3, 4.2, TL + 8, mat('#241C5A'), sd * 6.2, 0, -TL / 2 + 0.5);
+    // the window wall: mullions against the sky, a city beyond
+    const cityM = new THREE.MeshBasicMaterial({ map: canvasTex(512, 256, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      const r = OH.rng(9);
+      for (let i = 0; i < 40; i++) { const bx = i * 13 + r() * 6 - 10, bw = 12 + r() * 16, bh = 40 + r() * 150; c.fillStyle = i % 3 ? 'rgba(42,22,80,0.85)' : 'rgba(70,30,110,0.8)'; c.fillRect(bx, h - bh, bw, bh); c.fillStyle = 'rgba(255,220,160,0.8)'; for (let k = 0; k < 10; k++) if (r() > 0.6) c.fillRect(bx + 3 + (k % 2) * 6, h - bh + 8 + Math.floor(k / 2) * 12, 3, 4); }
+      c.fillStyle = 'rgba(255,214,120,0.95)'; c.beginPath(); c.arc(w * 0.78, h * 0.42, 28, 0, Math.PI * 2); c.fill();
+    }), transparent: true, depthWrite: false });
+    const city2 = new THREE.Mesh(new THREE.PlaneGeometry(22, 11), cityM); city2.position.set(0, 2.2, zBack - 6); ps.add(city2);
+    for (let i = -6; i <= 6; i++) box(root, 0.12, 5, 0.12, mat('#1A1442'), i * 1.05, 0, zBack);
+    box(root, 13, 0.5, 0.3, mat('#1A1442'), 0, 0, zBack);
+    box(root, 13, 0.25, 0.3, mat('#1A1442'), 0, 4.4, zBack);
+    // the screen at the far end shows how Floor 4 went
+    const scrTex = canvasTex(640, 320, () => {});
+    box(root, 3.5, 1.86, 0.08, mat('#120E2A'), 0, 1.55, zBack + 0.35);
+    const scr = mesh(new THREE.PlaneGeometry(3.36, 1.72), new THREE.MeshBasicMaterial({ map: scrTex, toneMapped: false }), root, false);
+    scr.position.set(0, 2.48, zBack + 0.4);
+    // the table, a runner down the middle, and legs
+    box(root, TW, 0.08, TL + 1.1, mat('#8A5A3A', { roughness: 0.55 }), 0, DESK - 0.08, -TL / 2 + 0.25);
+    const run = mesh(new THREE.PlaneGeometry(0.7, TL + 1), new THREE.MeshBasicMaterial({ color: col('#FF4F8B'), transparent: true, opacity: 0.22, depthWrite: false }), root, false);
+    run.rotation.x = -Math.PI / 2; run.position.set(0, DESK + 0.002, -TL / 2 + 0.25);
+    for (const z of [-TL + 0.2, -TL / 2, 0.4]) { box(root, 0.18, DESK - 0.08, 0.18, mat('#5A3A26'), -TW / 2 + 0.4, 0, z); box(root, 0.18, DESK - 0.08, 0.18, mat('#5A3A26'), TW / 2 - 0.4, 0, z); }
+    // the board: four a side, in their chairs, with their cups and pads
+    const members = [];
+    const seats = [0.12, 0.32, 0.52, 0.72];
+    const r = OH.rng(2024);
+    const pick = (a) => a[Math.floor(r() * a.length)];
+    seats.forEach((yy, i) => [-1, 1].forEach((sd) => {
+      const z = -(1 - yy) * TL, x = sd * (TW / 2 + 0.42);
+      const ch2 = new THREE.Group(); ch2.position.set(x, 0, z); ch2.rotation.y = sd < 0 ? Math.PI / 2 : -Math.PI / 2; root.add(ch2);
+      box(ch2, 0.5, 0.08, 0.48, mat('#2B2560'), 0, SEAT - 0.08, 0);
+      box(ch2, 0.5, 0.6, 0.08, mat('#2B2560'), 0, SEAT, -0.24);
+      cyl(ch2, 0.03, SEAT - 0.08, mat('#120E2A'), 0, 0, 0);
+      const look = { skin: pick(OH.LOOK.skin), hair: pick(OH.LOOK.hair), style: pick(OH.LOOK.style), top: pick(['#2A2458', '#3B3F6B', '#5B4636', '#1F2A44', '#6A1F3A', '#FFFFFF']), acc: pick(['none', 'none', 'glasses', 'none']), legs: '#22305C' };
+      if (i % 2 === 0 && sd > 0) look.tie = '#FF4F8B';
+      const f = figure(look, {}); root.add(f.g);
+      f.g.position.set(x + sd * 0.02, 0, z); f.yaw = f.g.rotation.y = ch2.rotation.y;
+      members.push({ f, sd, yy, mood: null, until: 0, seed: i * 2 + (sd > 0 ? 1 : 0) });
+      cyl(root, 0.06, 0.12, mat(['#FFFFFF', '#FF4F8B', '#2F6BFF', '#FFB800', '#14B8A6', '#8E5CF7'][(i * 2 + (sd > 0 ? 1 : 0)) % 6]), sd * (TW / 2 - 0.25), DESK, z - 0.2);
+      const padM = box(root, 0.3, 0.012, 0.22, mat('#FFFFFF'), sd * (TW / 2 - 0.42), DESK, z + 0.1, false); padM.rotation.y = 0.15 * sd;
+    }));
+    // Zoë at the near end
+    const zoe = figure(OH.ZOE.look, {}); root.add(zoe.g);
+    PB = { ps, root, cam: new THREE.PerspectiveCamera(36, 1, 0.1, 200), scrTex, scrKey: '', members, zoe, lastCleared: 0, lastSupport: 3, lastPx: 0.5, v: new THREE.Vector3() };
+  }
+  function pitchScreen(PS) {
+    const key = PS.mode + '|' + (PS.resultText || '');
+    if (PB.scrKey === key) return;
+    PB.scrKey = key;
+    const c = PB.scrTex.userData.c, w = 640, h = 320;
+    c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#10B27C'; c.fillRect(0, 0, w, 74);
+    c.fillStyle = '#FFFFFF'; c.font = '900 46px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(PS.mode === 'emergency' ? 'A QUICK ASK' : 'FLOOR 4: WHAT CHANGED', w / 2, 40);
+    const txt = PS.resultText || 'Fewer open screens';
+    let fs = 118; c.font = `italic 900 ${fs}px "Barlow Condensed", sans-serif`;
+    while (c.measureText(txt).width > w - 60 && fs > 40) { fs -= 4; c.font = `italic 900 ${fs}px "Barlow Condensed", sans-serif`; }
+    c.fillStyle = INK; c.fillText(txt, w / 2, 178);
+    c.fillStyle = '#2F6BFF'; c.font = '800 30px "DM Sans", sans-serif';
+    c.fillText('screens left open, before and after', w / 2, 270);
+    PB.scrTex.needsUpdate = true;
+  }
+  function seated(f, wt, m, seed) {
+    f.sit = 1;
+    f.legs[0].rotation.x = f.legs[1].rotation.x = -1.5;
+    f.body.position.y = SEAT - 0.38 + 0.02 + Math.sin(wt * 1.6 + seed) * 0.004;
+    f.body.position.z = -0.06;
+    if (m === 'happy') { const up = Math.abs(Math.sin(wt * 9 + seed)) * 0.3; f.arms[0].rotation.set(0, 0, -2.4 - up); f.arms[1].rotation.set(0, 0, 2.4 + up); f.head.rotation.set(-0.1, 0, 0); }
+    else if (m === 'worried') { f.arms[0].rotation.set(-1.3, 0, 0.2); f.arms[1].rotation.set(-1.3, 0, -0.2); f.head.rotation.set(0.35, 0, Math.sin(wt * 3 + seed) * 0.15); }
+    else { f.arms[0].rotation.set(-1.05, 0, 0.12); f.arms[1].rotation.set(-1.05, 0, -0.12); f.head.rotation.set(0, Math.sin(wt * 0.4 + seed * 1.7) * 0.5, 0); }
+    const blink = Math.sin(wt * 1.3 + seed * 2.1) > 0.985;
+    for (const ey of f.eyes) ey.scale.y = blink ? 0.004 : 0.024;
+  }
+  S.drawPitch = function (PS, L, d) {
+    if (!renderer) init();
+    if (!PB) buildPitch();
+    const now = performance.now(), wt = now / 1000;
+    glCanvas.style.visibility = 'visible';
+    const pr = Math.min(d.dpr, maxRatio, Math.sqrt(4.2e6 / Math.max(1, d.w * d.h)));
+    if (cw !== d.w || ch !== d.h || renderer.getPixelRatio() !== pr) { cw = d.w; ch = d.h; renderer.setPixelRatio(pr); renderer.setSize(cw, ch, false); glCanvas.style.width = cw + 'px'; glCanvas.style.height = ch + 'px'; }
+    pitchScreen(PS);
+    // the board reacts: a cheer when an objection is answered, a wince when one gets through
+    if (PS.cleared > PB.lastCleared) { const m = PB.members[Math.floor(Math.random() * PB.members.length)]; m.mood = 'happy'; m.until = wt + 1.1; }
+    if (PS.support < PB.lastSupport) for (const m of PB.members) { m.mood = 'worried'; m.until = wt + 1.4; }
+    PB.lastCleared = PS.cleared; PB.lastSupport = PS.support;
+    // when it's over the room gives its verdict, and holds it
+    if (PS.done && PS.result && !PB.verdict) { PB.verdict = PS.result.frac >= 0.45 ? 'happy' : 'worried'; }
+    if (!PS.done) PB.verdict = null;
+    if (PB.verdict) for (const m of PB.members) { m.mood = PB.verdict; m.until = wt + 0.5; }
+    for (const m of PB.members) { if (m.until < wt) m.mood = null; seated(m.f, wt, m.mood, m.seed); }
+    // Zoë walks across the near end
+    const zx = (PS.px - 0.5) * LW, moving = Math.abs(PS.tx - PS.px) > 0.01;
+    const z = PB.zoe;
+    pose(z, { mode: moving ? 'walk' : 'do', state: 'stand', walkPhase: PS.rt * 10, fx: 0, fy: -1, id: 42 }, zx, 1.25, wt, 1 / 60, { rt: PS.rt });
+    if (!moving) { z.yaw = Math.PI; z.g.rotation.y = Math.PI; }
+    // the camera: behind Zoë, looking down the table, fitted so the near end fills the lane
+    const cam2 = PB.cam;
+    cam2.aspect = cw / ch; cam2.zoom = 1; cam2.clearViewOffset();
+    const shake = PS.shake > 0 ? (Math.random() - 0.5) * 0.12 * PS.shake : 0;
+    cam2.position.set(shake, 3.0, 4.6); cam2.lookAt(0, 0.35, -TL * 0.5);
+    cam2.updateProjectionMatrix(); cam2.updateMatrixWorld();
+    const v = PB.v;
+    const raw = (x, y) => { v.set((x - 0.5) * LW, DESK, -(1 - clamp(y, -0.15, 1.08)) * TL).project(cam2); return { x: (v.x + 1) / 2 * cw, y: (1 - v.y) / 2 * ch }; };
+    const n0 = raw(0, 1), n1 = raw(1, 1);
+    const compactP = ch < 560;
+    const zoom = (L.w * (compactP ? 0.62 : 0.74)) / Math.max(1, n1.x - n0.x);
+    cam2.zoom = zoom; cam2.updateProjectionMatrix();
+    const nc = raw(0.5, 1);
+    const offY = nc.y - (L.y + L.h * (compactP ? 0.8 : 0.72)), offX = nc.x - (L.x + L.w / 2);
+    cam2.setViewOffset(cw, ch, offX, offY, cw, ch); cam2.updateProjectionMatrix();
+    if (++frameN % GL_EVERY === 0) renderer.render(PB.ps, cam2);
+    const w1 = raw(1, 1).x - raw(0, 1).x;
+    const P = {
+      y: (y) => raw(0.5, y).y,
+      x: (x, y) => raw(x, y).x,
+      w: (y) => raw(1, y).x - raw(0, y).x,
+      k: (y) => 0.38 + 0.62 * Math.pow(clamp((raw(1, y).x - raw(0, y).x) / w1, 0, 1.2), 0.85),
+    };
+    P.Yf = P.y(0); P.Yn = P.y(1); P.cx = raw(0.5, 1).x;
+    return P;
+  };
+
   // ---------- camera and the mapping between grid and screen ----------
   let v = { ox: 0, oy: 0, s: 40 };
   let F = { left: -10, top: 10, k: 40 };
