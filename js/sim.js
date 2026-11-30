@@ -637,7 +637,7 @@
   Sim.skip = function () {
     if (!G || G.over || G.hold) return;
     let guard = 0;
-    while (!G.over && !G.hold && guard++ < 20000) tick(0.5);
+    while (!G.over && !G.hold && guard++ < 20000) { tick(0.5); if (Sim.onSkipTick) Sim.onSkipTick(G); }
   };
 
   function finish() {

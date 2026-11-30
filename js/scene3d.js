@@ -666,6 +666,108 @@
     B.tex.needsUpdate = true;
   }
 
+
+  // ---------- the shape of the day: every walk leaves a line on the floor ----------
+  // Blue-violet for an ordinary walk, coral for a walk away from an unlocked screen.
+  // Day one's shape stays faintly on the floor through day two, so you can see it change.
+  const trailRoot = new THREE.Group();
+  const stores = new WeakMap();
+  const CAP = 16000;
+  const TRAIL_BLUE = col('#6A5CFF'), TRAIL_CORAL = col('#FF3D63');
+  function ribbon(cap, additive, opacity) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cap * 18), 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cap * 18), 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setDrawRange(0, 0);
+    const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const me = new THREE.Mesh(geo, m); me.frustumCulled = false; me.renderOrder = additive ? 2 : 3;
+    return { geo, m, me, n: 0, cap, base: opacity };
+  }
+  function storeFor(W) {
+    let st = stores.get(W);
+    if (!st) {
+      st = { core: ribbon(CAP, false, 0.9), glow: ribbon(CAP / 2, false, 0.1), last: {}, g: new THREE.Group(), used: 0 };
+      st.g.add(st.glow.me, st.core.me);
+      stores.set(W, st);
+    }
+    return st;
+  }
+  function quad(R, ax, az, bx, bz, w, c, y) {
+    if (R.n >= R.cap) return;
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < 1e-4) return;
+    const ux = dx / L, uz = dz / L, nx = -uz * w / 2, nz = ux * w / 2, ex = ux * w / 2, ez = uz * w / 2;
+    const x0 = ax - ex, z0 = az - ez, x1 = bx + ex, z1 = bz + ez;
+    const P = R.geo.attributes.position.array, C = R.geo.attributes.color.array, o = R.n * 18;
+    const v = [x0 + nx, z0 + nz, x0 - nx, z0 - nz, x1 + nx, z1 + nz, x1 + nx, z1 + nz, x0 - nx, z0 - nz, x1 - nx, z1 - nz];
+    for (let i = 0; i < 6; i++) { P[o + i * 3] = v[i * 2]; P[o + i * 3 + 1] = y; P[o + i * 3 + 2] = v[i * 2 + 1]; C[o + i * 3] = c.r; C[o + i * 3 + 1] = c.g; C[o + i * 3 + 2] = c.b; }
+    R.n++;
+    R.dirty = true;
+  }
+  function record(W) {
+    const st = storeFor(W);
+    for (const e of W.people || []) {
+      if (!e.present) { st.last[e.id] = null; continue; }
+      // each person walks a slightly different line, so busy routes become bundles
+      const ox = Math.sin(e.id * 2.3) * 0.13, oz = Math.cos(e.id * 1.7) * 0.11;
+      const x = e.x + ox, z = e.y + oz + 0.05;
+      const open = !!(e.o && e.o.kind === 'open' && !e.o.nudged && !e.o.counted && e.mode === 'walk');
+      const l = st.last[e.id];
+      if (!l) { st.last[e.id] = { x, z, open }; continue; }
+      const d = Math.hypot(x - l.x, z - l.z);
+      if (d > 2.5) { st.last[e.id] = { x, z, open }; continue; }
+      if (d < 0.16 && open === l.open) continue;
+      if (e.mode === 'walk' || l.walk) {
+        quad(st.core, l.x, l.z, x, z, open ? 0.085 : 0.045, open ? TRAIL_CORAL : TRAIL_BLUE, open ? 0.024 + (e.id % 3) * 0.001 : 0.016 + (e.id % 5) * 0.001);
+        if (open) quad(st.glow, l.x, l.z, x, z, 0.42, TRAIL_CORAL, 0.012);
+      }
+      st.last[e.id] = { x, z, open, walk: e.mode === 'walk' };
+    }
+  }
+  function flush(R) { if (!R.dirty) return; R.dirty = false; R.geo.setDrawRange(0, R.n * 6); R.geo.attributes.position.needsUpdate = true; R.geo.attributes.color.needsUpdate = true; }
+  function show(st, k) {
+    if (st.g.parent !== trailRoot) trailRoot.add(st.g);
+    st.g.visible = true; st.used = k > 0 ? 1 : 0;
+    st.core.m.opacity = st.core.base * k; st.glow.m.opacity = st.glow.base * k;
+    flush(st.core); flush(st.glow);
+  }
+  function trails(W) {
+    if (trailRoot.parent !== scene) scene.add(trailRoot);
+    for (const g of trailRoot.children) g.visible = false;
+    if (!W || W.mode === 'intro') return;
+    const recording = W.mode === 'observe' || W.mode === 'live';
+    if (recording && W.people) record(W);
+    if (W.mode === 'observe' && !W.attract && W.L) W.L._shape1 = storeFor(W);
+    const ghost = W.L && W.L._shape1 && stores.get(W) !== W.L._shape1 ? W.L._shape1 : null;
+    if (ghost) show(ghost, W.mode === 'build' ? 0.55 : 0.28);
+    if (recording || stores.has(W)) show(storeFor(W), 1);
+    // drop shapes from worlds that are gone
+    for (const g of trailRoot.children.slice()) if (!g.visible) { trailRoot.remove(g); if (!(W.L && W.L._shape1 && W.L._shape1.g === g)) g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+  }
+  // a skipped stretch of day still leaves its shape
+  OH.Sim.onSkipTick = (G) => { if (G.mode === 'observe' || G.mode === 'live') record(G); };
+  S.shapeOf = (W) => { const st = W && stores.get(W); return st ? { lines: st.core.n, open: st.glow.n } : null; };
+
+  // glowing pins: where screens were left open, the desk glows coral
+  const pinPool = [];
+  function pinGlow(W, wt) {
+    const by = {};
+    const add = (p, n, ghost) => { const k = p.x + ',' + p.y; by[k] = by[k] || { x: p.x, y: p.y, n: 0, ghost }; by[k].n += n; if (!ghost) by[k].ghost = false; };
+    for (const p of W.pins || []) add(p, 1, false);
+    for (const p of W.ghostPins || []) add(p, p.n || 1, true);
+    let i = 0;
+    for (const k in by) {
+      const p = by[k];
+      let sp = pinPool[i];
+      if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('#FF3D63'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.renderOrder = 4; scene.add(sp); pinPool[i] = sp; }
+      const pulse = 0.85 + 0.15 * Math.sin(wt * 3 + i);
+      const sz = (0.75 + Math.min(4, p.n) * 0.2) * pulse;
+      sp.scale.set(sz, sz, 1); sp.position.set(p.x, DESK + 0.2, p.y);
+      sp.material.opacity = p.ghost ? 0.4 : 0.7;
+      sp.visible = true; i++;
+    }
+    for (; i < pinPool.length; i++) pinPool[i].visible = false;
+  }
+
   // ---------- camera and the mapping between grid and screen ----------
   let v = { ox: 0, oy: 0, s: 40 };
   let F = { left: -10, top: 10, k: 40 };
@@ -792,6 +894,8 @@
     clockTick(t, t >= 870 && t < 960 && (W.mode === 'live' || W.mode === 'observe'));
     habitBoard(W);
     placed(W, wt);
+    trails(W);
+    pinGlow(W, wt);
 
     // people: never inside each other (drawing only)
     const present = (W.people || []).filter((q) => q.present);

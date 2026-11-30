@@ -311,11 +311,14 @@
     const sum = OH.Sim.summary(L, day1.incidents);
     W.hot = OH.Sim.hotspots(L, day1.incidents);
     W.people = [];
+    // effects from a skipped day would freeze in place once the clock stops
+    W.fx = []; W.floats = [];
     const names = sum.top.slice(0, 2).map(([id, n]) => `${L.people[+id].first} (${n})`);
     dock(`<div class="dk-main">
         <div class="dk-k">End of day one</div>
         <div class="dk-big"><b>${sum.n}</b><span>screens left open</span></div>
         <p>${cap(sum.lines.join(', '))}. Most often: ${names.join(' and ')}.</p>
+        ${OH.Scene.is3d ? '<p class="shape-key">The lines are today\'s walks. <b>Coral</b> ones left a screen open.</p>' : ''}
       </div>
       ${tracker('summary')}
       <div class="dk-act"><button class="btn hot" id="dkGo"><kbd>N</kbd> Plan day two</button></div>`);
